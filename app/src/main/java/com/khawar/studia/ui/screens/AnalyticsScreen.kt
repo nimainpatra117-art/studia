@@ -53,6 +53,7 @@ import com.khawar.studia.ui.components.PixelText
 import com.khawar.studia.ui.components.press
 import com.khawar.studia.ui.components.T
 import com.khawar.studia.ui.components.Tile
+import com.khawar.studia.ui.theme.SubjectAppearance
 import com.khawar.studia.ui.theme.S
 import java.time.Instant
 import kotlin.math.atan2
@@ -160,10 +161,9 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
             if (values.isEmpty()) Muted("No study time recorded in this period.")
             else {
                 var selectedSlice by remember(info.from, info.to) { mutableIntStateOf(-1) }
-                val chartColors = listOf(
-                    Color(0xFF91A99B), Color(0xFFA6A0BC), Color(0xFFC5AD91),
-                    Color(0xFF8FA8B4), Color(0xFFC39D9D),
-                )
+                val chartColors = chartValues.mapIndexed { index, item ->
+                    SubjectAppearance.color(item.first?.color, item.first?.id?.hashCode() ?: index)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Canvas(
                         Modifier.size(142.dp).pointerInput(chartValues) {
