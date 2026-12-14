@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -63,6 +64,7 @@ import java.time.ZoneId
 import java.time.Instant
 import java.time.ZoneOffset
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsScreen(vm: AppViewModel, data: AppData, onDaySelected: (LocalDate) -> Unit = {}, onOpenFullDay: (LocalDate) -> Unit = {}) {
     val c = S.c
