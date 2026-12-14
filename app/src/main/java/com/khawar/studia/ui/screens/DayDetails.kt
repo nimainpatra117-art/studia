@@ -212,7 +212,7 @@ private fun HourlyFrequencyPolygon(data: AppData, date: LocalDate, zone: ZoneId)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 series.take(4).forEach { (id, _) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(subjectChartColor(id)))
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(subjectChartColor(id, data)))
                         T(data.subject(id)?.name ?: "Other", 9.sp, FontWeight.Medium, maxLines = 1)
                     }
                 }
@@ -399,7 +399,7 @@ fun DayDetailsScreen(
                                     .press(haptic = false) { selectedSession = block.session }.padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(chapterColor(block.session.topicId)))
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(chapterColor(block.session.topicId, data)))
                                 Column(Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     T(topic, 11.5.sp, FontWeight.Bold, maxLines = 1)
                                     Muted(subject, size = 9.5.sp)
