@@ -15,12 +15,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.pointerinput.pointerInput
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -28,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -45,6 +52,8 @@ import com.khawar.studia.ui.components.T
 import com.khawar.studia.ui.components.Tile
 import com.khawar.studia.ui.theme.S
 import java.time.Instant
+import kotlin.math.atan2
+import kotlin.math.PI
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
@@ -56,24 +65,55 @@ private enum class AnalyticsPage(val label: String) {
 @Composable
 fun AnalyticsScreen(vm: AppViewModel, data: AppData) {
     var page by rememberSaveable { mutableIntStateOf(0) }
+    var daySheetDate by remember { mutableStateOf<LocalDate?>(null) }
+    var fullDayDate by remember { mutableStateOf<LocalDate?>(null) }
     val pages = AnalyticsPage.entries
-    Column(Modifier.fillMaxSize().padding(top = 4.dp)) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            pages.forEachIndexed { index, item ->
-                Tile(on = page == index, padding = 11.dp, onClick = { page = index }) {
-                    T(item.label, 12.5.sp, FontWeight.Bold)
+
+    BackHandler(enabled = fullDayDate != null) { fullDayDate = null }
+
+    if (fullDayDate != null) {
+        DayDetailsScreen(
+            data = data,
+            date = fullDayDate!!,
+            zone = vm.zone,
+            onBack = { fullDayDate = null },
+            onDateChange = { fullDayDate = it },
+        )
+    } else {
+        Column(Modifier.fillMaxSize().padding(top = 4.dp)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                pages.forEachIndexed { index, item ->
+                    Tile(on = page == index, padding = 11.dp, onClick = { page = index }) {
+                        T(item.label, 12.5.sp, FontWeight.Bold)
+                    }
                 }
             }
+            when (pages[page]) {
+                AnalyticsPage.OVERVIEW -> StatsScreen(vm, data, onDaySelected = { daySheetDate = it })
+                AnalyticsPage.SUBJECTS -> SubjectsAnalytics(vm, data)
+                AnalyticsPage.CHAPTERS -> ChaptersAnalytics(vm, data)
+                AnalyticsPage.TIME -> TimeAnalytics(vm, data)
+                AnalyticsPage.INSIGHTS -> InsightsAnalytics(vm, data)
+            }
         }
-        when (pages[page]) {
-            AnalyticsPage.OVERVIEW -> StatsScreen(vm, data)
-            AnalyticsPage.SUBJECTS -> SubjectsAnalytics(vm, data)
-            AnalyticsPage.CHAPTERS -> ChaptersAnalytics(vm, data)
-            AnalyticsPage.TIME -> TimeAnalytics(vm, data)
-            AnalyticsPage.INSIGHTS -> InsightsAnalytics(vm, data)
+    }
+
+    daySheetDate?.let { date ->
+        ModalBottomSheet(
+            onDismissRequest = { daySheetDate = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = S.c.card,
+        ) {
+            DaySummarySheetContent(
+                data = data,
+                date = date,
+                zone = vm.zone,
+                onClose = { daySheetDate = null },
+                onFullDetails = { fullDayDate = date; daySheetDate = null },
+            )
         }
     }
 }
@@ -115,20 +155,48 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
             Lbl("Subject allocation")
             if (values.isEmpty()) Muted("No study time recorded in this period.")
             else {
+                var selectedSlice by remember(info.from, info.to) { mutableIntStateOf(-1) }
+                val chartColors = listOf(
+                    Color(0xFF91A99B), Color(0xFFA6A0BC), Color(0xFFC5AD91),
+                    Color(0xFF8FA8B4), Color(0xFFC39D9D),
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Canvas(Modifier.size(142.dp)) {
+                    Canvas(
+                        Modifier.size(142.dp).pointerInput(chartValues) {
+                            detectTapGestures { tap ->
+                                val dx = tap.x - size.width / 2f
+                                val dy = tap.y - size.height / 2f
+                                var angle = (atan2(dy, dx) * 180.0 / PI + 90.0 + 360.0) % 360.0
+                                var cursor = 0.0
+                                selectedSlice = chartValues.indexOfFirst { item ->
+                                    val sweep = item.second.toDouble() / total * 360.0
+                                    val hit = angle >= cursor && angle < cursor + sweep
+                                    cursor += sweep
+                                    hit
+                                }
+                            }
+                        }
+                    ) {
                         var start = -90f
-                        val colors = listOf(c.accent, c.ink, c.ink2, c.tile2, c.ink3)
                         chartValues.forEachIndexed { i, item ->
                             val sweep = item.second.toFloat() / total * 360f
-                            drawArc(colors[i % colors.size], start, sweep, true)
+                            drawArc(chartColors[i % chartColors.size], start, sweep, true)
+                            if (i == selectedSlice) {
+                                drawArc(Color.White.copy(alpha = .28f), start, sweep, true)
+                            }
                             start += sweep
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         chartValues.forEachIndexed { i, item ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(8.dp).background(listOf(c.accent, c.ink, c.ink2, c.tile2, c.ink3)[i], CircleShape))
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                    .then(if (i == selectedSlice) Modifier.background(c.tile) else Modifier)
+                                    .press(haptic = false) { selectedSlice = if (selectedSlice == i) -1 else i }
+                                    .padding(vertical = 3.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(8.dp).background(chartColors[i % chartColors.size], CircleShape))
                                 Column(Modifier.weight(1f).padding(start = 7.dp)) {
                                     T(item.first?.name ?: "Other subjects", 12.sp, FontWeight.Bold, maxLines = 1)
                                     Muted("${Calc.fmt(item.second)} · ${(item.second * 100f / total).roundToInt()}%", size = 10.5.sp)
@@ -136,6 +204,31 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
                             }
                         }
                     }
+                }
+                if (selectedSlice in chartValues.indices) {
+                    val selected = chartValues[selectedSlice]
+                    val subject = selected.first
+                    val subjectSessions = if (subject == null) emptyList() else data.sessions.filter {
+                        it.subjectId == subject.id && Calc.minutesIn(it, info.from, info.to, vm.zone) > 0
+                    }
+                    val avgSession = if (subjectSessions.isNotEmpty()) selected.second / subjectSessions.size else 0
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.tile).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        T(subject?.name ?: "Other subjects", 14.sp, FontWeight.ExtraBold)
+                        T(Calc.fmt(selected.second), 20.sp, FontWeight.ExtraBold)
+                        Muted("${(selected.second * 100f / total).roundToInt()}% of study time in ${info.title}.", size = 10.5.sp)
+                        if (subject != null) {
+                            Muted("${subjectSessions.size} sessions · ${Calc.fmt(avgSession)} average session", size = 10.5.sp)
+                            Tile(
+                                onClick = { vm.selectTab(com.khawar.studia.Tab.SUBJECTS); vm.openSubject(subject.id) },
+                                padding = 9.dp,
+                            ) { T("View subject details →", 11.sp, FontWeight.Bold) }
+                        }
+                    }
+                } else {
+                    Muted("Tap a slice or subject to inspect its study time.", size = 10.5.sp)
                 }
             }
         }
