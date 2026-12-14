@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -70,6 +71,7 @@ import com.khawar.studia.ui.components.SectionRow
 import com.khawar.studia.ui.components.T
 import com.khawar.studia.ui.components.Tile
 import com.khawar.studia.ui.components.press
+import com.khawar.studia.ui.theme.SubjectAppearance
 import com.khawar.studia.ui.theme.S
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -128,7 +130,10 @@ private fun SubjectCard(vm: AppViewModel, data: AppData, s: Subject) {
     val days = Calc.daysTo(s.exam, LocalDate.now(vm.zone))
     Panel(onClick = { vm.openSubject(s.id) }, gap = 14.dp) {
         Row(verticalAlignment = Alignment.Top) {
-            T(s.name, 18.sp, FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(end = 12.dp))
+            Row(Modifier.weight(1f).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Box(Modifier.size(30.dp).clip(CircleShape).background(SubjectAppearance.color(s.color, s.id.hashCode())), contentAlignment = Alignment.Center) { T(s.symbol ?: "●", 15.sp, FontWeight.Bold, Color.White) }
+                T(s.name, 18.sp, FontWeight.ExtraBold, maxLines = 2)
+            }
             Row(verticalAlignment = Alignment.Bottom) {
                 PixelText("$pct", 30.dp)
                 T("%", 13.sp, FontWeight.ExtraBold, S.c.ink2, Modifier.padding(start = 3.dp))
@@ -288,7 +293,10 @@ private fun SubjectDetail(vm: AppViewModel, data: AppData, s: Subject) {
             Pill(onClick = { vm.sheet = Sheet.EditSubject(s.id) }) { T("Edit", 12.sp, FontWeight.Bold) }
         }
         Panel(gap = 14.dp) {
-            T(s.name, 24.sp, FontWeight.ExtraBold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(38.dp).clip(CircleShape).background(SubjectAppearance.color(s.color, s.id.hashCode())), contentAlignment = Alignment.Center) { T(s.symbol ?: "●", 19.sp, FontWeight.Bold, Color.White) }
+                T(s.name, 24.sp, FontWeight.ExtraBold)
+            }
             // Hours and topics are two separate measures, each labelled
             Row(verticalAlignment = Alignment.Bottom) {
                 PixelText(Calc.hrs(minutes), 64.dp)
@@ -368,7 +376,10 @@ private fun TopicRow(vm: AppViewModel, data: AppData, t: Topic) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).press { vm.sheet = Sheet.TopicDetail(t.id) }.padding(vertical = 4.dp, horizontal = 0.dp)) {
-            T(t.title, 14.5.sp, FontWeight.Bold, if (done) c.ink2 else c.ink, decoration = if (done) TextDecoration.LineThrough else null)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                T(t.symbol ?: "·", 13.sp, FontWeight.Bold, c.ink2)
+                T(t.title, 14.5.sp, FontWeight.Bold, if (done) c.ink2 else c.ink, decoration = if (done) TextDecoration.LineThrough else null)
+            }
             Muted(buildString {
                 append(if (minutes > 0) "${Calc.fmt(minutes)} studied" else "Not started")
                 if (t.estHours > 0) append(" · est. ${t.estHours} h")

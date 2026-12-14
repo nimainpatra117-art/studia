@@ -24,6 +24,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,9 +61,12 @@ import com.khawar.studia.ui.components.press
 import com.khawar.studia.ui.theme.S
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.Instant
+import java.time.ZoneOffset
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(vm: AppViewModel, data: AppData) {
+fun StatsScreen(vm: AppViewModel, data: AppData, onDaySelected: (LocalDate) -> Unit = {}, onOpenFullDay: (LocalDate) -> Unit = {}) {
     val c = S.c
     val h = LocalHaptics.current
     val zone: ZoneId = vm.zone
@@ -68,11 +80,29 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
     val best = bars.maxBy { it.minutes }
     val unit = if (vm.range == Calc.Range.YEAR) "month" else "day"
     val gap = if (vm.range == Calc.Range.WEEK) 12.dp else 3.dp
+    var showDatePicker by remember { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // Direct access to individual days, independent of the selected chart range.
+        Panel(gap = 8.dp) {
+            Lbl("Open a day")
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Tile(Modifier.weight(1f), padding = 10.dp, onClick = { onOpenFullDay(today) }, contentAlignment = Alignment.Center) {
+                    T("Today", 12.5.sp, FontWeight.Bold)
+                }
+                Tile(Modifier.weight(1f), padding = 10.dp, onClick = { onOpenFullDay(today.minusDays(1)) }, contentAlignment = Alignment.Center) {
+                    T("Yesterday", 12.5.sp, FontWeight.Bold)
+                }
+                Tile(Modifier.weight(1f), padding = 10.dp, onClick = { showDatePicker = true }, contentAlignment = Alignment.Center) {
+                    T("Choose date", 12.5.sp, FontWeight.Bold)
+                }
+            }
+        }
+
         // Range first, then which period, then the chart
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Calc.Range.entries.forEach { r ->
@@ -111,7 +141,7 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Bottom) {
                     bars.forEachIndexed { i, b ->
                         Box(
-                            Modifier.weight(1f).fillMaxHeight().press(haptic = false) { h.tick(); vm.selectedBar = i }
+                            Modifier.weight(1f).fillMaxHeight().press(haptic = false) { h.tick(); vm.selectedBar = i; if (vm.range != Calc.Range.YEAR) onDaySelected(b.start) }
                                 .semantics { contentDescription = "${b.caption}: ${Calc.fmt(b.minutes)}" },
                             contentAlignment = Alignment.BottomCenter,
                         ) {
@@ -166,7 +196,7 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
             per.forEach { (s, m) ->
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row {
-                        T(s.name, 13.5.sp, FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
+                        T("${s.symbol ?: "●"}  ${s.name}", 13.5.sp, FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
                         Muted(Calc.fmt(m), size = 13.5.sp)
                     }
                     Blocks(20, maxOf(1, Math.round(m * 20f / top)))
@@ -209,7 +239,7 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
                             val col = when { day == today -> c.accent; (byDay[day] ?: 0) > 0 -> c.ink; else -> c.tile }
                             val picked = day == (vm.heatmapDay ?: today)
                             Box(
-                                Modifier.size(cell).press(haptic = false) { vm.heatmapDay = day }
+                                Modifier.size(cell).press(haptic = false) { vm.heatmapDay = day; onDaySelected(day) }
                                     .background(col, RoundedCornerShape(2.dp))
                                     .then(if (picked) Modifier.border(2.dp, c.accent.copy(alpha = .55f), RoundedCornerShape(2.dp)) else Modifier)
                                     .semantics { contentDescription = "${Calc.dow(day)} ${Calc.short(day)}: ${Calc.fmt(byDay[day] ?: 0)}" }
@@ -228,6 +258,22 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
                 Legend(c.accent, "Today"); Spacer(Modifier.weight(1f))
                 T("Tap a day", 11.sp, FontWeight.Bold, c.ink2)
             }
+        }
+    }
+
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val millis = datePickerState.selectedDateMillis
+                    if (millis != null) onOpenFullDay(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
+                    showDatePicker = false
+                }) { T("Open day", 14.sp, FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { T("Cancel", 14.sp) } },
+        ) {
+            DatePicker(state = datePickerState, title = { T("Choose a date", 18.sp, FontWeight.Bold) })
         }
     }
 }

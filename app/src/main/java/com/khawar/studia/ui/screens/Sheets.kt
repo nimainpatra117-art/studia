@@ -52,6 +52,7 @@ import com.khawar.studia.ui.components.SectionRow
 import com.khawar.studia.ui.components.T
 import com.khawar.studia.ui.components.Tile
 import com.khawar.studia.ui.components.press
+import com.khawar.studia.ui.theme.SubjectAppearance
 import com.khawar.studia.ui.theme.S
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -157,18 +158,52 @@ private fun SubjectSheet(vm: AppViewModel, editing: com.khawar.studia.data.Subje
     var target by remember { mutableStateOf(editing?.targetHours?.takeIf { it > 0 }?.toString() ?: "") }
     var exam by remember { mutableStateOf(editing?.exam?.let(LocalDate::parse)) }
     var picking by remember { mutableStateOf(false) }
+    var selectedColor by remember { mutableStateOf(editing?.color) }
+    var selectedSymbol by remember { mutableStateOf(editing?.symbol) }
     var error by remember { mutableStateOf("") }
     val submit = {
         when {
             name.isBlank() -> error = "Give the subject a name."
-            editing != null -> vm.updateSubject(editing.id, name, exam, target.toIntOrNull() ?: 0)
-            else -> vm.addSubject(name, exam, target.toIntOrNull() ?: 0)
+            editing != null -> vm.updateSubject(editing.id, name, exam, target.toIntOrNull() ?: 0, selectedColor, selectedSymbol)
+            else -> vm.addSubject(name, exam, target.toIntOrNull() ?: 0, selectedColor, selectedSymbol)
         }
     }
 
     Title(if (editing != null) "Edit subject" else "New subject")
     Lbl("Name")
     Field(name, { name = it; error = "" }, "e.g. Biology", keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
+    Lbl("Subject colour")
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tile(on = selectedColor == null, padding = 7.dp, onClick = { selectedColor = null }) { T("Auto", 11.sp, FontWeight.Bold) }
+            SubjectAppearance.palette.take(5).forEach { hex ->
+                Tile(on = selectedColor == hex, padding = 6.dp, onClick = { selectedColor = hex }) {
+                    Box(Modifier.size(18.dp).background(SubjectAppearance.color(hex), CircleShape))
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            SubjectAppearance.palette.drop(5).forEach { hex ->
+                Tile(on = selectedColor == hex, padding = 6.dp, onClick = { selectedColor = hex }) {
+                    Box(Modifier.size(18.dp).background(SubjectAppearance.color(hex), CircleShape))
+                }
+            }
+        }
+    }
+    Lbl("Subject symbol")
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tile(on = selectedSymbol == null, padding = 7.dp, onClick = { selectedSymbol = null }) { T("Auto", 11.sp, FontWeight.Bold) }
+            SubjectAppearance.symbols.take(5).forEach { symbol ->
+                Tile(on = selectedSymbol == symbol, padding = 7.dp, onClick = { selectedSymbol = symbol }) { T(symbol, 17.sp, FontWeight.Bold) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            SubjectAppearance.symbols.drop(5).forEach { symbol ->
+                Tile(on = selectedSymbol == symbol, padding = 7.dp, onClick = { selectedSymbol = symbol }) { T(symbol, 17.sp, FontWeight.Bold) }
+            }
+        }
+    }
     Lbl("Exam date (optional)")
     Tile(Modifier.fillMaxWidth(), onClick = { picking = true }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -225,6 +260,20 @@ private fun TopicSheet(vm: AppViewModel, data: AppData, topicId: String, close: 
 
     Lbl(s.name)
     Field(title, { title = it; vm.rename(t.id, it) }, "Topic name", size = 17.sp, weight = FontWeight.ExtraBold)
+    Lbl("Chapter symbol")
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tile(on = t.symbol == null, padding = 7.dp, onClick = { vm.updateTopicSymbol(t.id, null) }) { T("Inherit", 11.sp, FontWeight.Bold) }
+            SubjectAppearance.symbols.take(5).forEach { symbol ->
+                Tile(on = t.symbol == symbol, padding = 7.dp, onClick = { vm.updateTopicSymbol(t.id, symbol) }) { T(symbol, 17.sp, FontWeight.Bold) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            SubjectAppearance.symbols.drop(5).forEach { symbol ->
+                Tile(on = t.symbol == symbol, padding = 7.dp, onClick = { vm.updateTopicSymbol(t.id, symbol) }) { T(symbol, 17.sp, FontWeight.Bold) }
+            }
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         // Same words as the status picker on each topic row
         listOf(Status.TODO to "To do", Status.DOING to "In progress", Status.DONE to "Done").forEach { (st, label) ->
