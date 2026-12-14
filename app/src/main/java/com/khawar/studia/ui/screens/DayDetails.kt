@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -136,6 +137,7 @@ private fun HourlyFrequencyPolygon(data: AppData, date: LocalDate, zone: ZoneId)
     val series = remember(data.sessions, date, zone) { hourlySubjectMinutes(data, date, zone) }
     val totals = IntArray(24) { hour -> series.sumOf { it.second[hour] } }
     var selectedHour by remember(date) { mutableIntStateOf(-1) }
+    val colors = S.c
     Panel(gap = 9.dp) {
         Lbl("Study by hour")
         Muted("Minutes studied in each hour · tap a point for details", size = 10.5.sp)
@@ -159,7 +161,7 @@ private fun HourlyFrequencyPolygon(data: AppData, date: LocalDate, zone: ZoneId)
                 fun y(minutes: Int): Float = bottom - (minutes.coerceIn(0, 60) / 60f) * (bottom - top)
                 for (tick in listOf(0, 15, 30, 45, 60)) {
                     val yy = y(tick)
-                    drawLine(S.c.line.copy(alpha = .75f), Offset(left, yy), Offset(right, yy), 1.dp.toPx())
+                    drawLine(colors.line.copy(alpha = .75f), Offset(left, yy), Offset(right, yy), 1.dp.toPx())
                 }
                 val cumulative = IntArray(24)
                 series.forEach { (subjectId, values) ->
@@ -177,11 +179,11 @@ private fun HourlyFrequencyPolygon(data: AppData, date: LocalDate, zone: ZoneId)
                     moveTo(x(0), y(totals[0]))
                     for (hour in 1..23) lineTo(x(hour), y(totals[hour]))
                 }
-                drawPath(line, S.c.ink, style = Stroke(width = 2.dp.toPx()))
+                drawPath(line, colors.ink, style = Stroke(width = 2.dp.toPx()))
                 for (hour in 0..23) {
                     val picked = hour == selectedHour
-                    drawCircle(if (totals[hour] > 0) S.c.ink else S.c.ink3, (if (picked) 4.5f else 2.2f).dp.toPx(), Offset(x(hour), y(totals[hour])))
-                    if (picked) drawCircle(S.c.card, 2.dp.toPx(), Offset(x(hour), y(totals[hour])))
+                    drawCircle(if (totals[hour] > 0) colors.ink else colors.ink3, (if (picked) 4.5f else 2.2f).dp.toPx(), Offset(x(hour), y(totals[hour])))
+                    if (picked) drawCircle(colors.card, 2.dp.toPx(), Offset(x(hour), y(totals[hour])))
                 }
             }
         }
