@@ -26,12 +26,17 @@ data class Subject(
 )
 
 @Serializable
+data class StudyInterval(val start: Long, val end: Long)
+
+@Serializable
 data class Session(
     val id: String,
     val subjectId: String,
     val topicId: String?,
     val start: Long,
     val minutes: Int,
+    /** Exact active intervals; empty on older save files, which use start + minutes. */
+    val intervals: List<StudyInterval> = emptyList(),
 )
 
 @Serializable
@@ -56,6 +61,10 @@ data class RunState(
     val topicId: String?,
     val pausedAt: Long? = null,
     val pausedMillis: Long = 0,
+    /** Active time accumulated before the current running segment. */
+    val intervals: List<StudyInterval> = emptyList(),
+    /** Start of the current active segment; defaults preserve old save-file compatibility. */
+    val activeStart: Long = start,
 ) {
     fun elapsedMillis(now: Long): Long {
         val effectiveNow = pausedAt ?: now
