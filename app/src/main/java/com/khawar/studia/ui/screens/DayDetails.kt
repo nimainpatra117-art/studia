@@ -218,7 +218,8 @@ fun DayDetailsScreen(
                 }
                 val rowMinutes = rowBlocks.sumOf { block ->
                     val a = Instant.ofEpochMilli(block.start).atZone(zone).let { it.hour * 60 + it.minute }
-                    val endLocal = Instant.ofEpochMilli(block.end).atZone(zone)\n                    val b = if (endLocal.toLocalDate().isAfter(date)) 1440 else endLocal.hour * 60 + endLocal.minute
+                    val endLocal = Instant.ofEpochMilli(block.end).atZone(zone)
+                    val b = if (endLocal.toLocalDate().isAfter(date)) 1440 else endLocal.hour * 60 + endLocal.minute
                     (minOf(b, endMinute) - maxOf(a, startMinute)).coerceAtLeast(0)
                 }
                 Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
