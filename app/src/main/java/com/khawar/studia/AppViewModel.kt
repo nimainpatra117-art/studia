@@ -336,17 +336,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- subjects and topics ----------
 
-    fun updateSubject(id: String, name: String, exam: LocalDate?, targetHours: Int) {
+    fun updateSubject(id: String, name: String, exam: LocalDate?, targetHours: Int, color: String?, symbol: String?) {
         store.update { d ->
             d.copy(subjects = d.subjects.map {
-                if (it.id == id) it.copy(name = name.trim(), exam = exam?.toString(), targetHours = targetHours.coerceAtLeast(0)) else it
+                if (it.id == id) it.copy(name = name.trim(), exam = exam?.toString(), targetHours = targetHours.coerceAtLeast(0), color = color, symbol = symbol) else it
             })
         }
         sheet = null
     }
 
-    fun addSubject(name: String, exam: LocalDate?, targetHours: Int) {
-        val s = Subject(newId(), name.trim(), exam?.toString(), targetHours.coerceAtLeast(0), System.currentTimeMillis())
+    fun addSubject(name: String, exam: LocalDate?, targetHours: Int, color: String?, symbol: String?) {
+        val s = Subject(newId(), name.trim(), exam?.toString(), targetHours.coerceAtLeast(0), System.currentTimeMillis(), color = color, symbol = symbol)
         store.update { it.copy(subjects = it.subjects + s) }
         sheet = null
         tab = Tab.SUBJECTS
@@ -375,6 +375,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (title.isBlank()) return
         store.update { d -> d.mapTopic(topicId) { it.copy(title = title.trim()) } }
     }
+
+    fun updateTopicSymbol(topicId: String, symbol: String?) = store.update { d -> d.mapTopic(topicId) { it.copy(symbol = symbol) } }
 
     fun deleteTopic(topicId: String) {
         store.update { d ->
