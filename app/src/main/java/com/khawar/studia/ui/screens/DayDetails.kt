@@ -173,7 +173,7 @@ fun DayDetailsScreen(
     val longest = grouped.values.maxOfOrNull { dayTotal(it) } ?: 0
     var expandedRow by rememberSaveable(date.toString()) { mutableIntStateOf(-1) }
     var selectedSession by remember { mutableStateOf<Session?>(null) }
-    var averagePeriod by rememberSaveable(date.toString()) { mutableIntStateOf(0) }
+    var averagePeriod by rememberSaveable { mutableIntStateOf(0) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 112.dp),
@@ -185,9 +185,9 @@ fun DayDetailsScreen(
                 Lbl("Day details")
                 T("${Calc.dow(date)}, ${Calc.short(date)}", 17.sp, FontWeight.ExtraBold)
             }
-            Tile(onClick = { onDateChange(date.minusDays(1)); expandedRow = -1 }, padding = 10.dp) { Icon(Ico.CHEVRON_LEFT, 17.dp) }
+            Tile(onClick = { onDateChange(date.minusDays(1)); expandedRow = -1; selectedSession = null }, padding = 10.dp) { Icon(Ico.CHEVRON_LEFT, 17.dp) }
             Spacer(Modifier.width(5.dp))
-            Tile(onClick = { onDateChange(date.plusDays(1)); expandedRow = -1 }, padding = 10.dp) { Icon(Ico.CHEVRON_RIGHT, 17.dp) }
+            Tile(onClick = { onDateChange(date.plusDays(1)); expandedRow = -1; selectedSession = null }, padding = 10.dp) { Icon(Ico.CHEVRON_RIGHT, 17.dp) }
         }
 
         Panel(gap = 10.dp) {
