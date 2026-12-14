@@ -264,7 +264,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         store.update { d ->
             val r = d.run ?: return@update d
-            if (r.pausedAt != null) d else d.copy(run = r.copy(pausedAt = now))
+            if (r.pausedAt != null) d else d.copy(run = r.copy(
+                pausedAt = now,
+                intervals = r.intervals + com.khawar.studia.data.StudyInterval(r.activeStart, now.coerceAtLeast(r.activeStart)),
+            ))
         }
         store.value.run?.let { notifyRun(it) }
     }
@@ -275,7 +278,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.update { d ->
             val r = d.run ?: return@update d
             val pausedAt = r.pausedAt ?: return@update d
-            d.copy(run = r.copy(pausedAt = null, pausedMillis = r.pausedMillis + (now - pausedAt).coerceAtLeast(0)))
+            d.copy(run = r.copy(
+                pausedAt = null,
+                pausedMillis = r.pausedMillis + (now - pausedAt).coerceAtLeast(0),
+                activeStart = now,
+            ))
         }
         store.value.run?.let { notifyRun(it) }
     }
@@ -295,10 +302,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val actualMillis = r.elapsedMillis(System.currentTimeMillis())
         val minutes = if (timeUp) planned else Calc.loggedMinutes(actualMillis, planned)
         val id = if (minutes > 0 && data.subject(r.subjectId) != null) newId() else null
+        val sessionIntervals = if (r.pausedAt != null) r.intervals else {
+            val end = if (timeUp) r.start + planned * 60_000L + r.pausedMillis else System.currentTimeMillis()
+            r.intervals + com.khawar.studia.data.StudyInterval(r.activeStart, end.coerceAtLeast(r.activeStart))
+        }
         store.update { d ->
             var next = d.copy(run = null)
             if (id != null) {
-                next = next.copy(sessions = next.sessions + Session(id, r.subjectId, r.topicId, r.start, minutes))
+                next = next.copy(sessions = next.sessions + Session(id, r.subjectId, r.topicId, r.start, minutes, sessionIntervals))
                 if (r.topicId != null) next = next.mapTopic(r.topicId) { if (it.status == Status.TODO) it.copy(status = Status.DOING) else it }
             }
             next
