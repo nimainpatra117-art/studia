@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.shape.CircleShape
@@ -64,6 +65,7 @@ private enum class AnalyticsPage(val label: String) {
     OVERVIEW("Overview"), SUBJECTS("Subjects"), CHAPTERS("Chapters"), TIME("Time"), INSIGHTS("Insights")
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnalyticsScreen(vm: AppViewModel, data: AppData) {
     var page by rememberSaveable { mutableIntStateOf(0) }
