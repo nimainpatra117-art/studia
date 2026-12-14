@@ -173,20 +173,34 @@ private fun SubjectSheet(vm: AppViewModel, editing: com.khawar.studia.data.Subje
     Lbl("Name")
     Field(name, { name = it; error = "" }, "e.g. Biology", keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
     Lbl("Subject colour")
-    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Tile(on = selectedColor == null, padding = 7.dp, onClick = { selectedColor = null }) { T("Auto", 11.sp, FontWeight.Bold) }
-        SubjectAppearance.palette.forEach { hex ->
-            Tile(on = selectedColor == hex, padding = 6.dp, onClick = { selectedColor = hex }) {
-                Box(Modifier.size(18.dp).background(SubjectAppearance.color(hex), CircleShape))
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tile(on = selectedColor == null, padding = 7.dp, onClick = { selectedColor = null }) { T("Auto", 11.sp, FontWeight.Bold) }
+            SubjectAppearance.palette.take(5).forEach { hex ->
+                Tile(on = selectedColor == hex, padding = 6.dp, onClick = { selectedColor = hex }) {
+                    Box(Modifier.size(18.dp).background(SubjectAppearance.color(hex), CircleShape))
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            SubjectAppearance.palette.drop(5).forEach { hex ->
+                Tile(on = selectedColor == hex, padding = 6.dp, onClick = { selectedColor = hex }) {
+                    Box(Modifier.size(18.dp).background(SubjectAppearance.color(hex), CircleShape))
+                }
             }
         }
     }
     Lbl("Subject symbol")
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Tile(on = selectedSymbol == null, padding = 7.dp, onClick = { selectedSymbol = null }) { T("Auto", 11.sp, FontWeight.Bold) }
-        SubjectAppearance.symbols.forEach { symbol ->
-            Tile(on = selectedSymbol == symbol, padding = 7.dp, onClick = { selectedSymbol = symbol }) {
-                T(symbol, 17.sp, FontWeight.Bold)
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tile(on = selectedSymbol == null, padding = 7.dp, onClick = { selectedSymbol = null }) { T("Auto", 11.sp, FontWeight.Bold) }
+            SubjectAppearance.symbols.take(5).forEach { symbol ->
+                Tile(on = selectedSymbol == symbol, padding = 7.dp, onClick = { selectedSymbol = symbol }) { T(symbol, 17.sp, FontWeight.Bold) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            SubjectAppearance.symbols.drop(5).forEach { symbol ->
+                Tile(on = selectedSymbol == symbol, padding = 7.dp, onClick = { selectedSymbol = symbol }) { T(symbol, 17.sp, FontWeight.Bold) }
             }
         }
     }
@@ -247,11 +261,16 @@ private fun TopicSheet(vm: AppViewModel, data: AppData, topicId: String, close: 
     Lbl(s.name)
     Field(title, { title = it; vm.rename(t.id, it) }, "Topic name", size = 17.sp, weight = FontWeight.ExtraBold)
     Lbl("Chapter symbol")
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Tile(on = t.symbol == null, padding = 7.dp, onClick = { vm.updateTopicSymbol(t.id, null) }) { T("Inherit", 11.sp, FontWeight.Bold) }
-        SubjectAppearance.symbols.forEach { symbol ->
-            Tile(on = t.symbol == symbol, padding = 7.dp, onClick = { vm.updateTopicSymbol(t.id, symbol) }) {
-                T(symbol, 17.sp, FontWeight.Bold)
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tile(on = t.symbol == null, padding = 7.dp, onClick = { vm.updateTopicSymbol(t.id, null) }) { T("Inherit", 11.sp, FontWeight.Bold) }
+            SubjectAppearance.symbols.take(5).forEach { symbol ->
+                Tile(on = t.symbol == symbol, padding = 7.dp, onClick = { vm.updateTopicSymbol(t.id, symbol) }) { T(symbol, 17.sp, FontWeight.Bold) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            SubjectAppearance.symbols.drop(5).forEach { symbol ->
+                Tile(on = t.symbol == symbol, padding = 7.dp, onClick = { vm.updateTopicSymbol(t.id, symbol) }) { T(symbol, 17.sp, FontWeight.Bold) }
             }
         }
     }
