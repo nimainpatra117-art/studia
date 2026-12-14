@@ -6,6 +6,7 @@ import com.khawar.studia.data.Sample
 import com.khawar.studia.data.Session
 import com.khawar.studia.data.Status
 import com.khawar.studia.data.Subject
+import com.khawar.studia.data.StudyInterval
 import com.khawar.studia.data.Topic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -19,6 +20,34 @@ class CalcTest {
     private val today = LocalDate.of(2026, 10, 3)
     private fun at(d: LocalDate, hour: Int = 10) = d.atTime(hour, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
     private fun session(d: LocalDate, min: Int, sid: String = "s") = Session("x$d$min", sid, null, at(d), min)
+
+
+    @Test fun pausedSessionCreditsEachDayItWasActuallyStudied() {
+        val firstDay = LocalDate.of(2026, 10, 3)
+        val secondDay = firstDay.plusDays(1)
+        val session = Session(
+            id = "paused-midnight",
+            subjectId = "s",
+            topicId = null,
+            start = firstDay.atTime(23, 40).toInstant(ZoneOffset.UTC).toEpochMilli(),
+            minutes = 50,
+            intervals = listOf(
+                StudyInterval(
+                    firstDay.atTime(23, 40).toInstant(ZoneOffset.UTC).toEpochMilli(),
+                    firstDay.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
+                ),
+                StudyInterval(
+                    secondDay.atTime(0, 30).toInstant(ZoneOffset.UTC).toEpochMilli(),
+                    secondDay.atTime(1, 0).toInstant(ZoneOffset.UTC).toEpochMilli(),
+                ),
+            ),
+        )
+        val byDay = Calc.byDay(listOf(session), zone)
+        assertEquals(20, byDay[firstDay])
+        assertEquals(30, byDay[secondDay])
+        assertEquals(20, Calc.minutesIn(session, firstDay, secondDay, zone))
+        assertEquals(30, Calc.minutesIn(session, secondDay, secondDay.plusDays(1), zone))
+    }
 
     @Test fun streakCountsBackFromToday() {
         val by = Calc.byDay(listOf(session(today, 30), session(today.minusDays(1), 20), session(today.minusDays(2), 10), session(today.minusDays(4), 10)), zone)

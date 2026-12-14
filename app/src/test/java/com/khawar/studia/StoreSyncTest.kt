@@ -1,6 +1,7 @@
 package com.khawar.studia
 
 import com.khawar.studia.data.AppData
+import com.khawar.studia.data.DataFile
 import com.khawar.studia.data.Remote
 import com.khawar.studia.data.Store
 import com.khawar.studia.data.Subject
@@ -36,6 +37,16 @@ class StoreSyncTest {
 
     private fun data(name: String, savedAt: Long) = AppData(subjects = listOf(Subject(name, name)), savedAt = savedAt)
     private fun encode(d: AppData) = json.encodeToString(AppData.serializer(), d)
+
+
+    @Test fun legacySaveWithoutPauseFieldsStillLoads() {
+        val legacy = """{"subjects":[{"id":"s","name":"Math"}],"sessions":[],"settings":{},"run":{"start":1000,"minutes":50,"subjectId":"s","topicId":null}}"""
+        val result = DataFile.read(legacy)
+        assertTrue(result is DataFile.Result.Ok)
+        val data = (result as DataFile.Result.Ok).data
+        assertEquals(1000L, data.run!!.activeStart)
+        assertTrue(data.run!!.intervals.isEmpty())
+    }
 
     @Test fun newerRemoteCopyReplacesLocal() = runBlocking {
         val s = store(data("local", 100))
