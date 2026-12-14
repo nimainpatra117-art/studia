@@ -188,9 +188,15 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
                         chartValues.forEachIndexed { i, item ->
                             val sweep = item.second.toFloat() / total * 360f
                             drawArc(chartColors[i % chartColors.size], start, sweep, true)
-                            if (i == selectedSlice) {
-                                drawArc(c.card, start, sweep, true, style = Stroke(width = 3.dp.toPx()))
-                            }
+                            // Thin card-coloured strokes separate adjacent slices without
+                            // changing the muted palette or reducing chart readability.
+                            drawArc(
+                                c.card,
+                                start,
+                                sweep,
+                                true,
+                                style = Stroke(width = if (i == selectedSlice) 3.dp.toPx() else 1.5.dp.toPx()),
+                            )
                             start += sweep
                         }
                     }
