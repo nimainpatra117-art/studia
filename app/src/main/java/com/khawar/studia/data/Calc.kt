@@ -7,7 +7,6 @@ import java.time.ZoneId
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
-import com.khawar.studia.data.StudyInterval
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
