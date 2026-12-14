@@ -88,8 +88,8 @@ private fun RangePicker(vm: AppViewModel, info: Calc.RangeInfo) {
         }
         Tile(padding = 10.dp, onClick = { vm.moveRange(-1) }) { T("‹", 15.sp, FontWeight.Bold) }
         Tile(padding = 10.dp, onClick = { vm.moveRange(1) }) { T("›", 15.sp, FontWeight.Bold) }
-        Muted(info.title, Modifier.padding(start = 4.dp), size = 11.sp)
     }
+    Muted(info.title, size = 11.sp)
 }
 
 private fun range(vm: AppViewModel, data: AppData): Calc.RangeInfo {
