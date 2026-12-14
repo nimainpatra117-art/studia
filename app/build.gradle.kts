@@ -6,7 +6,11 @@ plugins {
 
 android {
     namespace = "com.khawar.studia"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.khawar.studia.personal"
