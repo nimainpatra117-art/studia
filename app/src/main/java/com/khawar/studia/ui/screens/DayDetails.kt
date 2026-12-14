@@ -75,14 +75,7 @@ private enum class AveragePeriod(val label: String) {
     WEEK("Weekly"), MONTH("Monthly"), YEAR("Yearly"), ALL("All time")
 }
 
-private val chapterPalette = listOf(
-    Color(0xFF91A99B), Color(0xFFA6A0BC), Color(0xFFC5AD91),
-    Color(0xFF8FA8B4), Color(0xFFC39D9D), Color(0xFFA4AE88),
-    Color(0xFFB39B9F), Color(0xFF91A6A0), Color(0xFFB5A98E),
-    Color(0xFF9A9EB1), Color(0xFFB49D83), Color(0xFF9EADA5),
-)
-
-private fun chapterColor(topicId: String?, data: AppData): Color {
+private fun subjectColor(topicId: String?, data: AppData): Color {
     if (topicId == null) return Color(0xFFB8B8B0)
     val subject = data.topic(topicId)?.first
     return SubjectAppearance.color(subject?.color, subject?.id?.hashCode() ?: topicId.hashCode())
@@ -153,7 +146,7 @@ private fun HourlyFrequencyPolygon(data: AppData, date: LocalDate, zone: ZoneId)
                 Modifier.weight(1f).height(166.dp).pointerInput(totals) {
                     detectTapGestures { point ->
                         val fraction = (point.x / size.width).coerceIn(0f, 1f)
-                        selectedHour = (fraction * 23).roundToInt().coerceIn(0, 23)
+                        selectedHour = (fraction * 24).toInt().coerceIn(0, 23)
                     }
                 }
             ) {
@@ -161,7 +154,7 @@ private fun HourlyFrequencyPolygon(data: AppData, date: LocalDate, zone: ZoneId)
                 val right = size.width - 5.dp.toPx()
                 val top = 5.dp.toPx()
                 val bottom = size.height - 6.dp.toPx()
-                fun x(hour: Int) = left + (right - left) * (hour / 23f)
+                fun x(hour: Int) = left + (right - left) * ((hour + 0.5f) / 24f)
                 fun y(minutes: Int): Float = bottom - (minutes.coerceIn(0, 60) / 60f) * (bottom - top)
                 for (tick in listOf(0, 15, 30, 45, 60)) {
                     val yy = y(tick)
@@ -379,7 +372,7 @@ fun DayDetailsScreen(
                                 val blockWidth = (width * ((b - a) / 360f)).coerceAtLeast(2.dp)
                                 Box(
                                     Modifier.offset(x = left).width(blockWidth).fillMaxHeight().padding(vertical = if (expandedRow == row) 5.dp else 2.dp)
-                                        .clip(RoundedCornerShape(3.dp)).background(chapterColor(block.session.topicId, data))
+                                        .clip(RoundedCornerShape(3.dp)).background(subjectColor(block.session.topicId, data))
                                         .then(if (expandedRow == row) Modifier.press(haptic = false) { selectedSession = block.session } else Modifier),
                                 )
                             }
@@ -399,7 +392,7 @@ fun DayDetailsScreen(
                                     .press(haptic = false) { selectedSession = block.session }.padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(chapterColor(block.session.topicId, data)))
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(subjectColor(block.session.topicId, data)))
                                 Column(Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     T(topic, 11.5.sp, FontWeight.Bold, maxLines = 1)
                                     Muted(subject, size = 9.5.sp)
@@ -413,10 +406,10 @@ fun DayDetailsScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(S.c.tile2))
                 Muted("No study", size = 10.sp)
-                chapterTotals.take(4).forEach { (topicId, _) ->
+                subjectTotals.take(4).forEach { (subjectId, _) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(chapterColor(topicId, data)))
-                        T(data.topic(topicId)?.second?.title ?: "Other", 9.5.sp, FontWeight.Medium, maxLines = 1)
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(SubjectAppearance.color(data.subject(subjectId)?.color, subjectId.hashCode())))
+                        T(data.subject(subjectId)?.name ?: "Other", 9.5.sp, FontWeight.Medium, maxLines = 1)
                     }
                 }
             }
