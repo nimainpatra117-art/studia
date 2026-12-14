@@ -232,9 +232,18 @@ private fun hourAndWeekday(data: AppData, from: LocalDate, to: LocalDate, zone: 
             }
         }
     }
-    // Accumulate milliseconds across all sessions first; round only once per bucket.
-    return hourMillis.map { (it / 60_000L).toInt() }.toIntArray() to
-        weekdayMillis.map { (it / 60_000L).toInt() }.toIntArray()
+    // Convert only after aggregation. Distribute the final rounded-minute remainder
+    // so the sum of buckets equals the rounded total instead of losing fractional minutes.
+    fun minuteBuckets(values: LongArray): IntArray {
+        val minutes = values.map { (it / 60_000L).toInt() }.toIntArray()
+        val target = (values.sum() / 60_000.0).roundToInt()
+        val remainder = (target - minutes.sum()).coerceAtLeast(0)
+        values.indices.sortedByDescending { values[it] % 60_000L }
+            .take(remainder)
+            .forEach { minutes[it] += 1 }
+        return minutes
+    }
+    return minuteBuckets(hourMillis) to minuteBuckets(weekdayMillis)
 }
 
 @Composable
