@@ -54,7 +54,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable
-fun StatsScreen(vm: AppViewModel, data: AppData) {
+fun StatsScreen(vm: AppViewModel, data: AppData, onDaySelected: (LocalDate) -> Unit = {}) {
     val c = S.c
     val h = LocalHaptics.current
     val zone: ZoneId = vm.zone
@@ -111,7 +111,7 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Bottom) {
                     bars.forEachIndexed { i, b ->
                         Box(
-                            Modifier.weight(1f).fillMaxHeight().press(haptic = false) { h.tick(); vm.selectedBar = i }
+                            Modifier.weight(1f).fillMaxHeight().press(haptic = false) { h.tick(); vm.selectedBar = i; if (vm.range != Calc.Range.YEAR) onDaySelected(b.start) }
                                 .semantics { contentDescription = "${b.caption}: ${Calc.fmt(b.minutes)}" },
                             contentAlignment = Alignment.BottomCenter,
                         ) {
@@ -209,7 +209,7 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
                             val col = when { day == today -> c.accent; (byDay[day] ?: 0) > 0 -> c.ink; else -> c.tile }
                             val picked = day == (vm.heatmapDay ?: today)
                             Box(
-                                Modifier.size(cell).press(haptic = false) { vm.heatmapDay = day }
+                                Modifier.size(cell).press(haptic = false) { vm.heatmapDay = day; onDaySelected(day) }
                                     .background(col, RoundedCornerShape(2.dp))
                                     .then(if (picked) Modifier.border(2.dp, c.accent.copy(alpha = .55f), RoundedCornerShape(2.dp)) else Modifier)
                                     .semantics { contentDescription = "${Calc.dow(day)} ${Calc.short(day)}: ${Calc.fmt(byDay[day] ?: 0)}" }
