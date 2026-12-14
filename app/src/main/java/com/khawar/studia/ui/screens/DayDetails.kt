@@ -353,18 +353,18 @@ fun DayDetailsScreen(
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Muted("${AveragePeriod.entries[averagePeriod].label} daily average", size = 10.sp)
-                    T(Calc.fmt(periodTotal / days), 22.sp, FontWeight.ExtraBold)
+                    T(Calc.fmt(periodTotal.toDouble() / days), 22.sp, FontWeight.ExtraBold)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Muted("Active-day average", size = 10.sp)
-                    T(if (activeDays > 0) Calc.fmt(periodTotal / activeDays) else "—", 16.sp, FontWeight.Bold)
+                    T(if (activeDays > 0) Calc.fmt(periodTotal.toDouble() / activeDays) else "—", 16.sp, FontWeight.Bold)
                 }
             }
-            val diff = total - (periodTotal / days)
+            val diff = total - (periodTotal.toDouble() / days).roundToInt()
             Muted(if (periodTotal == 0) "Not enough recorded study history for this comparison." else "${if (diff >= 0) "↑" else "↓"} ${Calc.fmt(kotlin.math.abs(diff))} versus the ${AveragePeriod.entries[averagePeriod].label.lowercase()} daily average.")
             val previousSameWeekdays = (1..8).map { date.minusWeeks(it.toLong()) }.filter { it >= (firstRecorded ?: date) }
             if (previousSameWeekdays.size >= 3) {
-                val sameWeekdayAverage = previousSameWeekdays.sumOf { byDay[it] ?: 0 } / previousSameWeekdays.size
+                val sameWeekdayAverage = previousSameWeekdays.sumOf { byDay[it] ?: 0 }.toDouble() / previousSameWeekdays.size
                 Muted("Same weekday average across ${previousSameWeekdays.size} previous weeks: ${Calc.fmt(sameWeekdayAverage)}.", size = 10.5.sp)
             } else {
                 Muted("More weekday history is needed for a reliable same-weekday comparison.", size = 10.5.sp)
