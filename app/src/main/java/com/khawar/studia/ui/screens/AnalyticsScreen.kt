@@ -168,7 +168,7 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Canvas(
-                        Modifier.size(142.dp).pointerInput(chartValues) {
+                        Modifier.size(142.dp).pointerInput(chartValues, info.from, info.to) {
                             detectTapGestures { tap ->
                                 val dx = tap.x - size.width / 2f
                                 val dy = tap.y - size.height / 2f
