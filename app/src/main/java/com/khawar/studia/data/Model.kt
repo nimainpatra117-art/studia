@@ -12,6 +12,7 @@ data class Topic(
     val title: String,
     val status: Status = Status.TODO,
     val estHours: Int = 0,
+    val symbol: String? = null,
 )
 
 @Serializable
@@ -23,6 +24,8 @@ data class Subject(
     val targetHours: Int = 0,
     val created: Long = 0,
     val topics: List<Topic> = emptyList(),
+    val color: String? = null,
+    val symbol: String? = null,
 )
 
 @Serializable
