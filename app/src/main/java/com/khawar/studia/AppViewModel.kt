@@ -86,6 +86,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch {
                 store.connect(DocumentRemote(app, saved), useRemoteData = false, push = false)
                 store.pull()
+                refreshRunNotification()
             }
         }
     }
@@ -125,7 +126,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(uri, rw) }
     }
 
-    fun syncNow() { viewModelScope.launch { store.pull() } }
+    fun syncNow() { viewModelScope.launch { store.pull(); refreshRunNotification() } }
+
+    /** Keep the alarm and ongoing notification consistent with whichever device's run was pulled. */
+    private fun refreshRunNotification() {
+        val run = store.value.run
+        if (run == null) runCatching { SessionNotifier.stop(getApplication()) }
+        else notifyRun(run)
+    }
 
     // ---------- damaged data and backups ----------
 
@@ -184,7 +192,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Called when the app comes to the front: pick up changes made on another phone. */
-    fun onAppVisible() { viewModelScope.launch { store.pull() } }
+    fun onAppVisible() { viewModelScope.launch { store.pull(); refreshRunNotification() } }
 
     private val data: AppData get() = store.value
 
@@ -248,6 +256,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Freeze elapsed time and cancel the end alarm while the session is paused. */
     fun pauseRun() {
         val now = System.currentTimeMillis()
+        // The countdown can reach zero between UI frames. Never turn an expired run into a paused one.
+        val current = data.run ?: return
+        if (current.pausedAt == null && current.remainingMillis(now) <= 0L) {
+            finishRun(timeUp = true)
+            return
+        }
         store.update { d ->
             val r = d.run ?: return@update d
             if (r.pausedAt != null) d else d.copy(run = r.copy(pausedAt = now))
