@@ -6,12 +6,12 @@ plugins {
 
 android {
     namespace = "com.khawar.studia"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.khawar.studia"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
     }
