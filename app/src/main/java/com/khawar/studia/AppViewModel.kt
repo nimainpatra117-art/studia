@@ -302,9 +302,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val actualMillis = r.elapsedMillis(System.currentTimeMillis())
         val minutes = if (timeUp) planned else Calc.loggedMinutes(actualMillis, planned)
         val id = if (minutes > 0 && data.subject(r.subjectId) != null) newId() else null
-        val sessionIntervals = if (r.pausedAt != null) r.intervals else {
+        val rawIntervals = if (r.pausedAt != null) r.intervals else {
             val end = if (timeUp) r.start + planned * 60_000L + r.pausedMillis else System.currentTimeMillis()
             r.intervals + com.khawar.studia.data.StudyInterval(r.activeStart, end.coerceAtLeast(r.activeStart))
+        }
+        // Sessions store whole minutes. Trim interval milliseconds to the same total
+        // so interval-based date/hour analytics cannot count the discarded seconds.
+        var millisLeft = minutes * 60_000L
+        val sessionIntervals = rawIntervals.mapNotNull { interval ->
+            val length = minOf((interval.end - interval.start).coerceAtLeast(0L), millisLeft)
+            millisLeft -= length
+            if (length > 0L) com.khawar.studia.data.StudyInterval(interval.start, interval.start + length) else null
         }
         store.update { d ->
             var next = d.copy(run = null)
