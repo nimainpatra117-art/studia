@@ -7,6 +7,7 @@ import com.khawar.studia.data.Session
 import com.khawar.studia.data.Status
 import com.khawar.studia.data.Subject
 import com.khawar.studia.data.StudyInterval
+import com.khawar.studia.data.RunState
 import com.khawar.studia.data.Topic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -21,6 +22,52 @@ class CalcTest {
     private fun at(d: LocalDate, hour: Int = 10) = d.atTime(hour, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
     private fun session(d: LocalDate, min: Int, sid: String = "s") = Session("x$d$min", sid, null, at(d), min)
 
+
+
+    @Test fun pausedRunFreezesElapsedAndRemainingTime() {
+        val run = RunState(
+            start = 1_000L,
+            minutes = 50,
+            subjectId = "s",
+            topicId = null,
+            pausedAt = 1_001_000L,
+        )
+        assertEquals(1_000_000L, run.elapsedMillis(5_000_000L))
+        assertEquals(2_000_000L, run.remainingMillis(5_000_000L))
+        // Waiting longer while paused must not change either value.
+        assertEquals(1_000_000L, run.elapsedMillis(8_000_000L))
+        assertEquals(2_000_000L, run.remainingMillis(8_000_000L))
+    }
+
+    @Test fun resumedRunExcludesAccumulatedPauseDuration() {
+        val run = RunState(
+            start = 1_000L,
+            minutes = 50,
+            subjectId = "s",
+            topicId = null,
+            pausedMillis = 2_000_000L,
+            activeStart = 3_001_000L,
+        )
+        assertEquals(2_000_000L, run.elapsedMillis(4_001_000L))
+        assertEquals(1_000_000L, run.remainingMillis(4_001_000L))
+    }
+
+    @Test fun repeatedPausesKeepOnlyActiveTimeInElapsedTotal() {
+        val run = RunState(
+            start = 1_000L,
+            minutes = 50,
+            subjectId = "s",
+            topicId = null,
+            pausedMillis = 3_000_000L,
+            intervals = listOf(
+                StudyInterval(1_000L, 601_000L),
+                StudyInterval(1_601_000L, 2_201_000L),
+            ),
+            activeStart = 4_201_000L,
+        )
+        assertEquals(2_400_000L, run.elapsedMillis(5_401_000L))
+        assertEquals(600_000L, run.remainingMillis(5_401_000L))
+    }
 
     @Test fun pausedSessionCreditsEachDayItWasActuallyStudied() {
         val firstDay = LocalDate.of(2026, 10, 3)
