@@ -56,6 +56,7 @@ import com.khawar.studia.ui.components.Panel
 import com.khawar.studia.ui.components.T
 import com.khawar.studia.ui.components.Tile
 import com.khawar.studia.ui.components.press
+import com.khawar.studia.ui.theme.SubjectAppearance
 import com.khawar.studia.ui.theme.S
 import java.time.Instant
 import java.time.LocalDate
@@ -81,8 +82,11 @@ private val chapterPalette = listOf(
     Color(0xFF9A9EB1), Color(0xFFB49D83), Color(0xFF9EADA5),
 )
 
-private fun chapterColor(topicId: String?): Color =
-    if (topicId == null) Color(0xFFB8B8B0) else chapterPalette[(topicId.hashCode() and Int.MAX_VALUE) % chapterPalette.size]
+private fun chapterColor(topicId: String?, data: AppData): Color {
+    if (topicId == null) return Color(0xFFB8B8B0)
+    val subject = data.topic(topicId)?.first
+    return SubjectAppearance.color(subject?.color, subject?.id?.hashCode() ?: topicId.hashCode())
+}
 
 private fun dayBlocks(data: AppData, date: LocalDate, zone: ZoneId): List<DayBlock> {
     val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -129,8 +133,8 @@ private fun hourlySubjectMinutes(data: AppData, date: LocalDate, zone: ZoneId): 
         .sortedBy { it.first }
 }
 
-private fun subjectChartColor(id: String): Color =
-    chapterPalette[(id.hashCode() and Int.MAX_VALUE) % chapterPalette.size]
+private fun subjectChartColor(id: String, data: AppData): Color =
+    SubjectAppearance.color(data.subject(id)?.color, id.hashCode())
 
 @Composable
 private fun HourlyFrequencyPolygon(data: AppData, date: LocalDate, zone: ZoneId) {
@@ -173,7 +177,7 @@ private fun HourlyFrequencyPolygon(data: AppData, date: LocalDate, zone: ZoneId)
                         for (hour in 23 downTo 0) lineTo(x(hour), y(cumulative[hour]))
                         close()
                     }
-                    drawPath(area, subjectChartColor(subjectId).copy(alpha = .48f))
+                    drawPath(area, subjectChartColor(subjectId, data).copy(alpha = .48f))
                 }
                 val line = Path().apply {
                     moveTo(x(0), y(totals[0]))
@@ -197,7 +201,7 @@ private fun HourlyFrequencyPolygon(data: AppData, date: LocalDate, zone: ZoneId)
                 if (contributors.isEmpty()) Muted("No study recorded in this hour.", size = 10.5.sp)
                 contributors.forEach { (id, minutes) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(subjectChartColor(id)))
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(subjectChartColor(id, data)))
                         T(data.subject(id)?.name ?: "Deleted subject", 11.sp, FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 7.dp), maxLines = 1)
                         Muted(Calc.fmt(minutes), size = 10.5.sp)
                     }
@@ -375,7 +379,7 @@ fun DayDetailsScreen(
                                 val blockWidth = (width * ((b - a) / 360f)).coerceAtLeast(2.dp)
                                 Box(
                                     Modifier.offset(x = left).width(blockWidth).fillMaxHeight().padding(vertical = if (expandedRow == row) 5.dp else 2.dp)
-                                        .clip(RoundedCornerShape(3.dp)).background(chapterColor(block.session.topicId))
+                                        .clip(RoundedCornerShape(3.dp)).background(chapterColor(block.session.topicId, data))
                                         .then(if (expandedRow == row) Modifier.press(haptic = false) { selectedSession = block.session } else Modifier),
                                 )
                             }
@@ -411,7 +415,7 @@ fun DayDetailsScreen(
                 Muted("No study", size = 10.sp)
                 chapterTotals.take(4).forEach { (topicId, _) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(chapterColor(topicId)))
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(chapterColor(topicId, data)))
                         T(data.topic(topicId)?.second?.title ?: "Other", 9.5.sp, FontWeight.Medium, maxLines = 1)
                     }
                 }
