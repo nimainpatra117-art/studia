@@ -174,8 +174,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         set(v) { prefs.edit().putBoolean("askedNotifications", v).apply() }
 
     private fun notifyRun(r: RunState) {
+        if (r.pausedAt != null) {
+            runCatching { SessionNotifier.stop(getApplication()) }
+            return
+        }
         val d = store.value
-        val what = listOfNotNull(d.subject(r.subjectId)?.name, d.topic(r.topicId)?.second?.title).joinToString(" \u00B7 ").ifEmpty { "your subject" }
+        val what = listOfNotNull(d.subject(r.subjectId)?.name, d.topic(r.topicId)?.second?.title).joinToString(" · ").ifEmpty { "your subject" }
         runCatching { SessionNotifier.start(getApplication(), r, what, zone) }
     }
 
@@ -230,7 +234,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The subject and topic the timer will log to, falling back sensibly if one was deleted. */
     fun focusTarget(d: AppData): Pair<Subject?, Topic?> {
         val s = d.subject(d.focusSubjectId) ?: d.subjects.firstOrNull()
-        val t = s?.topics?.find { it.id == d.focusTopicId && it.status != Status.DONE }   // finished topics fall back to "Any topic"
+        val t = s?.topics?.find { it.id == d.focusTopicId && it.status != Status.DONE }
         return s to t
     }
 
@@ -238,6 +242,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val (s, t) = focusTarget(data)
         if (s == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject; return }
         store.update { it.copy(run = RunState(System.currentTimeMillis(), it.focusLength, 0, s.id, t?.id)) }
+        store.value.run?.let { notifyRun(it) }
+    }
+
+    /** Freeze elapsed time and cancel the end alarm while the session is paused. */
+    fun pauseRun() {
+        val now = System.currentTimeMillis()
+        store.update { d ->
+            val r = d.run ?: return@update d
+            if (r.pausedAt != null) d else d.copy(run = r.copy(pausedAt = now))
+        }
+        store.value.run?.let { notifyRun(it) }
+    }
+
+    /** Resume the timer, excluding the entire paused interval from study time. */
+    fun resumeRun() {
+        val now = System.currentTimeMillis()
+        store.update { d ->
+            val r = d.run ?: return@update d
+            val pausedAt = r.pausedAt ?: return@update d
+            d.copy(run = r.copy(pausedAt = null, pausedMillis = r.pausedMillis + (now - pausedAt).coerceAtLeast(0)))
+        }
         store.value.run?.let { notifyRun(it) }
     }
 
@@ -253,7 +278,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun finishRun(timeUp: Boolean = false) {
         val r = data.run ?: return
         val planned = r.minutes + r.extra
-        val minutes = if (timeUp) planned else Calc.loggedMinutes(System.currentTimeMillis() - r.start, planned)
+        val actualMillis = r.elapsedMillis(System.currentTimeMillis())
+        val minutes = if (timeUp) planned else Calc.loggedMinutes(actualMillis, planned)
         val id = if (minutes > 0 && data.subject(r.subjectId) != null) newId() else null
         store.update { d ->
             var next = d.copy(run = null)
@@ -264,7 +290,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             next
         }
         runCatching { SessionNotifier.stop(getApplication()) }
-        // Under a minute: nothing to celebrate, just say so briefly
         if (id == null) { message = "Under a minute, so nothing was logged"; sheet = null; return }
         sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp)
     }
