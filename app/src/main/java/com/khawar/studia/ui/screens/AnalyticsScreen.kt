@@ -275,7 +275,7 @@ private fun TimeAnalytics(vm: AppViewModel, data: AppData) {
             Lbl("Study by weekday")
             weekdays.forEachIndexed { index, minutes ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    T(labels[index], 11.5.sp, FontWeight.Bold, Modifier.width(34.dp))
+                    T(labels[index], 11.5.sp, FontWeight.Bold, modifier = Modifier.width(34.dp))
                     Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(c.tile2)) {
                         if (minutes > 0) Box(Modifier.fillMaxWidth(minutes.toFloat() / (weekdays.maxOrNull()?.coerceAtLeast(1) ?: 1)).height(8.dp).clip(CircleShape).background(if (index == peakDay) c.accent else c.ink))
                     }
@@ -333,7 +333,7 @@ private fun InsightsAnalytics(vm: AppViewModel, data: AppData) {
             Panel(gap = 6.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     T("${(index + 1).toString().padStart(2, '0')}", 11.sp, FontWeight.ExtraBold, S.c.accent)
-                    T(item.first, 14.sp, FontWeight.ExtraBold, Modifier.padding(start = 8.dp))
+                    T(item.first, 14.sp, FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
                 }
                 Muted(item.second, size = 12.sp)
             }
