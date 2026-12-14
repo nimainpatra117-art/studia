@@ -222,7 +222,12 @@ fun DayDetailsScreen(
                     (minOf(b, endMinute) - maxOf(a, startMinute)).coerceAtLeast(0)
                 }
                 Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().press(haptic = false) {
+                            expandedRow = if (expandedRow == row) -1 else row
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         T("${hourLabel(startMinute)} – ${hourLabel(endMinute)}", 11.sp, FontWeight.Bold, modifier = Modifier.weight(1f))
                         Muted(if (rowMinutes > 0) Calc.fmt(rowMinutes) else "—", size = 10.5.sp)
                     }
