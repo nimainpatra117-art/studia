@@ -68,6 +68,15 @@ fun AnalyticsScreen(vm: AppViewModel, data: AppData) {
                 }
             }
         }
+        if (page == 0) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Subjects", "Chapters", "Time patterns", "Insights").forEachIndexed { index, label ->
+                    Tile(padding = 9.dp, onClick = { page = index + 1 }) {
+                        T(label, 10.5.sp, FontWeight.Bold)
+                    }
+                }
+            }
+        }
         when (pages[page]) {
             AnalyticsPage.OVERVIEW -> StatsScreen(vm, data)
             AnalyticsPage.SUBJECTS -> SubjectsAnalytics(vm, data)
@@ -107,6 +116,7 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
         subject to data.sessions.filter { it.subjectId == subject.id }.sumOf { Calc.minutesIn(it, info.from, info.to, vm.zone) }
     }.filter { it.second > 0 }.sortedByDescending { it.second }
     val total = values.sumOf { it.second }
+    val chartValues = if (values.size > 5) values.take(4) + listOf(null to values.drop(4).sumOf { it.second }) else values
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         RangePicker(vm)
         Panel(gap = 10.dp) {
@@ -117,18 +127,18 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
                     Canvas(Modifier.size(142.dp)) {
                         var start = -90f
                         val colors = listOf(c.accent, c.ink, c.ink2, c.tile2, c.ink3)
-                        values.take(5).forEachIndexed { i, item ->
+                        chartValues.forEachIndexed { i, item ->
                             val sweep = item.second.toFloat() / total * 360f
                             drawArc(colors[i % colors.size], start, sweep, true)
                             start += sweep
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        values.take(5).forEachIndexed { i, item ->
+                        chartValues.forEachIndexed { i, item ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(8.dp).background(listOf(c.accent, c.ink, c.ink2, c.tile2, c.ink3)[i], CircleShape))
                                 Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                    T(item.first.name, 12.sp, FontWeight.Bold, maxLines = 1)
+                                    T(item.first?.name ?: "Other subjects", 12.sp, FontWeight.Bold, maxLines = 1)
                                     Muted("${Calc.fmt(item.second)} · ${(item.second * 100f / total).roundToInt()}%", size = 10.5.sp)
                                 }
                             }
