@@ -291,7 +291,7 @@ fun DayDetailsScreen(
                 chapterTotals.take(4).forEach { (topicId, _) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Box(Modifier.size(8.dp).clip(CircleShape).background(chapterColor(topicId)))
-                        Muted(data.topic(topicId)?.second?.title ?: "Other", size = 9.5.sp, maxLines = 1)
+                        T(data.topic(topicId)?.second?.title ?: "Other", 9.5.sp, FontWeight.Medium, maxLines = 1)
                     }
                 }
             }
