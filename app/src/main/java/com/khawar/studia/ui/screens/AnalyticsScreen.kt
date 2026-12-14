@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khawar.studia.AppViewModel
+import com.khawar.studia.Tab
 import com.khawar.studia.data.AppData
 import com.khawar.studia.data.Calc
 import com.khawar.studia.data.Session
@@ -71,18 +72,19 @@ private enum class AnalyticsPage(val label: String) {
 fun AnalyticsScreen(vm: AppViewModel, data: AppData) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     var daySheetDate by remember { mutableStateOf<LocalDate?>(null) }
-    var fullDayDate by remember { mutableStateOf<LocalDate?>(null) }
+    var fullDayDateText by rememberSaveable { mutableStateOf<String?>(null) }
+    val fullDayDate = fullDayDateText?.let(LocalDate::parse)
     val pages = AnalyticsPage.entries
 
-    BackHandler(enabled = fullDayDate != null) { fullDayDate = null }
+    BackHandler(enabled = fullDayDate != null && vm.tab == Tab.STATS) { fullDayDateText = null }
 
     if (fullDayDate != null) {
         DayDetailsScreen(
             data = data,
             date = fullDayDate!!,
             zone = vm.zone,
-            onBack = { fullDayDate = null },
-            onDateChange = { fullDayDate = it },
+            onBack = { fullDayDateText = null },
+            onDateChange = { fullDayDateText = it.toString() },
         )
     } else {
         Column(Modifier.fillMaxSize().padding(top = 4.dp)) {
@@ -97,7 +99,7 @@ fun AnalyticsScreen(vm: AppViewModel, data: AppData) {
                 }
             }
             when (pages[page]) {
-                AnalyticsPage.OVERVIEW -> StatsScreen(vm, data, onDaySelected = { daySheetDate = it }, onOpenFullDay = { fullDayDate = it })
+                AnalyticsPage.OVERVIEW -> StatsScreen(vm, data, onDaySelected = { daySheetDate = it }, onOpenFullDay = { fullDayDateText = it.toString() })
                 AnalyticsPage.SUBJECTS -> SubjectsAnalytics(vm, data)
                 AnalyticsPage.CHAPTERS -> ChaptersAnalytics(vm, data)
                 AnalyticsPage.TIME -> TimeAnalytics(vm, data)
@@ -117,7 +119,7 @@ fun AnalyticsScreen(vm: AppViewModel, data: AppData) {
                 date = date,
                 zone = vm.zone,
                 onClose = { daySheetDate = null },
-                onFullDetails = { fullDayDate = date; daySheetDate = null },
+                onFullDetails = { fullDayDateText = date.toString(); daySheetDate = null },
             )
         }
     }
