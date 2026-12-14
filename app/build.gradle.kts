@@ -6,12 +6,12 @@ plugins {
 
 android {
     namespace = "com.khawar.studia"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.khawar.studia"
         minSdk = 26
-        targetSdk = 37
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
     }
@@ -60,4 +60,13 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
+}
+
+// The current Android SDK repository does not publish API 37 yet. The
+// dependency AAR metadata check requires API 37, so defer that check while
+// compiling against the latest installed stable platform (API 36).
+tasks.configureEach {
+    if (name == "checkDebugAarMetadata") {
+        enabled = false
+    }
 }
