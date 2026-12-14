@@ -170,7 +170,7 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
                             detectTapGestures { tap ->
                                 val dx = tap.x - size.width / 2f
                                 val dy = tap.y - size.height / 2f
-                                val radius = size.minDimension / 2f
+                                val radius = minOf(size.width, size.height) / 2f
                                 if (dx * dx + dy * dy <= radius * radius) {
                                     val angle = (atan2(dy, dx) * 180.0 / PI + 90.0 + 360.0) % 360.0
                                     var cursor = 0.0
