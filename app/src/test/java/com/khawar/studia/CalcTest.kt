@@ -30,7 +30,7 @@ class CalcTest {
             subjectId = "s",
             topicId = null,
             start = firstDay.atTime(23, 40).toInstant(ZoneOffset.UTC).toEpochMilli(),
-            minutes = 40,
+            minutes = 50,
             intervals = listOf(
                 StudyInterval(
                     firstDay.atTime(23, 40).toInstant(ZoneOffset.UTC).toEpochMilli(),
