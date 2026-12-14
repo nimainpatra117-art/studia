@@ -9,7 +9,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.khawar.studia"
+        applicationId = "com.khawar.studia.personal"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
