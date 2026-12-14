@@ -40,6 +40,35 @@ class DataSafetyTest {
     private fun dir(): File = Files.createTempDirectory("studia").toFile().apply { deleteOnExit() }
     private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Test fun oldSaveWithoutSubjectAppearanceFieldsLoadsWithDefaults() {
+        val oldSave = """{"app":"studia","subjects":[{"id":"s","name":"Physics","topics":[{"id":"t","title":"Waves"}]}],"sessions":[],"settings":{}}"""
+        val result = DataFile.read(oldSave)
+        assertTrue(result is DataFile.Result.Ok)
+        val loaded = (result as DataFile.Result.Ok).data
+        assertNull(loaded.subjects.single().color)
+        assertNull(loaded.subjects.single().symbol)
+        assertNull(loaded.subjects.single().topics.single().symbol)
+    }
+
+    @Test fun subjectAndTopicAppearanceFieldsRoundTripThroughSaveFile() {
+        val data = AppData(
+            subjects = listOf(
+                Subject(
+                    "s", "Physics",
+                    topics = listOf(Topic("t", "Waves", symbol = "✦")),
+                    color = "#91A99B",
+                    symbol = "◆",
+                )
+            )
+        )
+        val result = DataFile.read(encode(data))
+        assertTrue(result is DataFile.Result.Ok)
+        val loaded = (result as DataFile.Result.Ok).data
+        assertEquals("#91A99B", loaded.subjects.single().color)
+        assertEquals("◆", loaded.subjects.single().symbol)
+        assertEquals("✦", loaded.subjects.single().topics.single().symbol)
+    }
+
     // ---------- opening files ----------
 
     @Test fun unrelatedJsonIsNotAcceptedAsAnEmptyDatabase() {
