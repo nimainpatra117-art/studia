@@ -64,7 +64,7 @@ import com.khawar.studia.ui.screens.FocusScreen
 import com.khawar.studia.ui.screens.RunningScreen
 import com.khawar.studia.ui.screens.SettingsScreen
 import com.khawar.studia.ui.screens.SheetHost
-import com.khawar.studia.ui.screens.StatsScreen
+import com.khawar.studia.ui.screens.AnalyticsScreen
 import com.khawar.studia.ui.screens.SubjectsScreen
 import com.khawar.studia.ui.theme.S
 import com.khawar.studia.ui.theme.StudiaTheme
@@ -123,7 +123,7 @@ fun StudiaApp(vm: AppViewModel, onDarkChange: (Boolean) -> Unit) {
                         when (Tab.entries[page]) {
                             Tab.FOCUS -> FocusScreen(vm, data)
                             Tab.SUBJECTS -> SubjectsScreen(vm, data)
-                            Tab.STATS -> StatsScreen(vm, data)
+                            Tab.STATS -> AnalyticsScreen(vm, data)
                             Tab.SETTINGS -> SettingsScreen(vm, data)
                         }
                     }
