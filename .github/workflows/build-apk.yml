@@ -8,6 +8,7 @@ on:
       - fix/stability-before-features
       - feature/analytics-suite
       - fix/analytics-review
+      - feature/interactive-analytics
 
 permissions:
   contents: read
