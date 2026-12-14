@@ -284,7 +284,7 @@ private fun TimeAnalytics(vm: AppViewModel, data: AppData) {
             }
             Muted(if (weekdays.sum() > 0) "Most active: ${labels[peakDay]}" else "No activity in this period.")
         }
-        val durations = data.sessions.filter { session -> session.minutes > 0 && session.intervals.any { !Calc.day(it.start, vm.zone).isBefore(info.from) && Calc.day(it.start, vm.zone).isBefore(info.to) } }
+        val durations = data.sessions.filter { Calc.minutesIn(it, info.from, info.to, vm.zone) > 0 }
         Panel {
             Lbl("Session duration")
             if (durations.isEmpty()) Muted("No sessions in this period.")
@@ -306,7 +306,7 @@ private fun InsightsAnalytics(vm: AppViewModel, data: AppData) {
     val values = data.subjects.map { subject ->
         subject to data.sessions.filter { it.subjectId == subject.id }.sumOf { Calc.minutesIn(it, info.from, info.to, vm.zone) }
     }.filter { it.second > 0 }.sortedByDescending { it.second }
-    val longest = data.sessions.maxOfOrNull { it.minutes } ?: 0
+    val longest = data.sessions.filter { Calc.minutesIn(it, info.from, info.to, vm.zone) > 0 }.maxOfOrNull { it.minutes } ?: 0
     val insights = buildList {
         if (total == 0) add("No study data in this period" to "Start logging sessions and Studia will identify your patterns.")
         else {
