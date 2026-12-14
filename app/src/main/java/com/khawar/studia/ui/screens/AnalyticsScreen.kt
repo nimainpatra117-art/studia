@@ -143,7 +143,7 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
             values.forEachIndexed { index, (subject, minutes) ->
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        T("${index + 1}. ${subject.name}", 13.sp, FontWeight.Bold, Modifier.weight(1f), maxLines = 1)
+                        T("${index + 1}. ${subject.name}", 13.sp, FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
                         Muted(Calc.fmt(minutes), size = 12.sp)
                     }
                     Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(c.tile2)) {
