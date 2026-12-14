@@ -7,6 +7,7 @@ import java.time.ZoneId
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
+import com.khawar.studia.data.StudyInterval
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
@@ -34,14 +35,22 @@ object Calc {
     }
 
     private inline fun forEachDayPart(s: Session, zone: ZoneId, f: (LocalDate, Long) -> Unit) {
-        var t = s.start
-        val end = s.start + s.minutes * 60_000L
-        while (t < end) {
-            val d = day(t, zone)
-            val next = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-            val e = minOf(end, next)
-            f(d, e - t)
-            t = e
+        // New sessions retain each active segment, so time paused across midnight is
+        // never incorrectly credited to the day on which the timer originally began.
+        // Empty intervals identifies legacy save data and preserves its old calculation.
+        val segments = s.intervals.ifEmpty {
+            listOf(StudyInterval(s.start, s.start + s.minutes * 60_000L))
+        }
+        for (segment in segments) {
+            var t = segment.start
+            val end = segment.end
+            while (t < end) {
+                val d = day(t, zone)
+                val next = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                val e = minOf(end, next)
+                f(d, e - t)
+                t = e
+            }
         }
     }
 
