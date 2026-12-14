@@ -427,7 +427,7 @@ fun DayDetailsScreen(
             if (subjectTotals.isEmpty()) Muted("No study time recorded.")
             subjectTotals.forEach { (id, minutes) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    T(data.subject(id)?.name ?: "Deleted subject", 12.5.sp, FontWeight.Bold, modifier = Modifier.weight(1f))
+                    T(data.subject(id)?.let { "${it.symbol ?: "●"}  ${it.name}" } ?: "Deleted subject", 12.5.sp, FontWeight.Bold, modifier = Modifier.weight(1f))
                     Muted(Calc.fmt(minutes), size = 11.5.sp)
                 }
             }
