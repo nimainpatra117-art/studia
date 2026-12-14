@@ -213,12 +213,12 @@ fun DayDetailsScreen(
                     val localStart = Instant.ofEpochMilli(block.start).atZone(zone)
                     val localEnd = Instant.ofEpochMilli(block.end).atZone(zone)
                     val a = localStart.hour * 60 + localStart.minute
-                    val b = if (localEnd.toLocalDate() == date) localEnd.hour * 60 + localEnd.minute else 1440
+                    val b = if (localEnd.toLocalDate().isAfter(date)) 1440 else localEnd.hour * 60 + localEnd.minute
                     b > startMinute && a < endMinute
                 }
                 val rowMinutes = rowBlocks.sumOf { block ->
                     val a = Instant.ofEpochMilli(block.start).atZone(zone).let { it.hour * 60 + it.minute }
-                    val b = Instant.ofEpochMilli(block.end).atZone(zone).let { it.hour * 60 + it.minute }
+                    val endLocal = Instant.ofEpochMilli(block.end).atZone(zone)\n                    val b = if (endLocal.toLocalDate().isAfter(date)) 1440 else endLocal.hour * 60 + endLocal.minute
                     (minOf(b, endMinute) - maxOf(a, startMinute)).coerceAtLeast(0)
                 }
                 Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -241,7 +241,7 @@ fun DayDetailsScreen(
                             val localStart = Instant.ofEpochMilli(block.start).atZone(zone)
                             val localEnd = Instant.ofEpochMilli(block.end).atZone(zone)
                             val rawStart = localStart.hour * 60 + localStart.minute + localStart.second / 60f
-                            val rawEnd = localEnd.hour * 60 + localEnd.minute + localEnd.second / 60f
+                            val rawEnd = if (localEnd.toLocalDate().isAfter(date)) 1440f else localEnd.hour * 60 + localEnd.minute + localEnd.second / 60f
                             val a = maxOf(rawStart, startMinute.toFloat())
                             val b = minOf(rawEnd, endMinute.toFloat())
                             if (b > a) {
