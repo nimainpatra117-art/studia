@@ -2,6 +2,8 @@ package com.khawar.studia.ui.screens
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,6 +26,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -98,6 +106,117 @@ private fun clockTime(epoch: Long, zone: ZoneId): String =
 
 private fun dayTotal(blocks: List<DayBlock>): Int =
     (blocks.sumOf { it.end - it.start } / 60_000.0).roundToInt()
+
+private fun hourlySubjectMinutes(data: AppData, date: LocalDate, zone: ZoneId): List<Pair<String, IntArray>> {
+    val startOfDay = date.atStartOfDay(zone).toInstant().toEpochMilli()
+    val endOfDay = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val totals = linkedMapOf<String, LongArray>()
+    data.sessions.forEach { session ->
+        val buckets = totals.getOrPut(session.subjectId) { LongArray(24) }
+        val intervals = session.intervals.ifEmpty { listOf(StudyInterval(session.start, session.start + session.minutes * 60_000L)) }
+        intervals.forEach { interval ->
+            var cursor = maxOf(interval.start, startOfDay)
+            val finish = minOf(interval.end, endOfDay)
+            while (cursor < finish) {
+                val local = Instant.ofEpochMilli(cursor).atZone(zone)
+                val nextHour = local.withMinute(0).withSecond(0).withNano(0).plusHours(1).toInstant().toEpochMilli()
+                val end = minOf(finish, nextHour)
+                buckets[local.hour] += end - cursor
+                cursor = end
+            }
+        }
+    }
+    return totals.map { (id, millis) -> id to IntArray(24) { (millis[it] / 60_000.0).roundToInt() } }
+        .filter { (_, minutes) -> minutes.any { it > 0 } }
+        .sortedBy { it.first }
+}
+
+private fun subjectChartColor(id: String): Color =
+    chapterPalette[(id.hashCode() and Int.MAX_VALUE) % chapterPalette.size]
+
+@Composable
+private fun HourlyFrequencyPolygon(data: AppData, date: LocalDate, zone: ZoneId) {
+    val series = remember(data.sessions, date, zone) { hourlySubjectMinutes(data, date, zone) }
+    val totals = IntArray(24) { hour -> series.sumOf { it.second[hour] } }
+    var selectedHour by remember(date) { mutableIntStateOf(-1) }
+    Panel(gap = 9.dp) {
+        Lbl("Study by hour")
+        Muted("Minutes studied in each hour · tap a point for details", size = 10.5.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.height(166.dp).padding(end = 7.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                listOf("60", "45", "30", "15", "0").forEach { T(it, 9.sp, FontWeight.Medium, S.c.ink2) }
+            }
+            Canvas(
+                Modifier.weight(1f).height(166.dp).pointerInput(totals) {
+                    detectTapGestures { point ->
+                        val fraction = (point.x / size.width).coerceIn(0f, 1f)
+                        selectedHour = (fraction * 23).roundToInt().coerceIn(0, 23)
+                    }
+                }
+            ) {
+                val left = 5.dp.toPx()
+                val right = size.width - 5.dp.toPx()
+                val top = 5.dp.toPx()
+                val bottom = size.height - 6.dp.toPx()
+                fun x(hour: Int) = left + (right - left) * (hour / 23f)
+                fun y(minutes: Int): Float = bottom - (minutes.coerceIn(0, 60) / 60f) * (bottom - top)
+                for (tick in listOf(0, 15, 30, 45, 60)) {
+                    val yy = y(tick)
+                    drawLine(S.c.line.copy(alpha = .75f), Offset(left, yy), Offset(right, yy), 1.dp.toPx())
+                }
+                val cumulative = IntArray(24)
+                series.forEach { (subjectId, values) ->
+                    val lower = cumulative.copyOf()
+                    for (hour in 0..23) cumulative[hour] += values[hour]
+                    val area = Path().apply {
+                        moveTo(x(0), y(lower[0]))
+                        for (hour in 1..23) lineTo(x(hour), y(lower[hour]))
+                        for (hour in 23 downTo 0) lineTo(x(hour), y(cumulative[hour]))
+                        close()
+                    }
+                    drawPath(area, subjectChartColor(subjectId).copy(alpha = .48f))
+                }
+                val line = Path().apply {
+                    moveTo(x(0), y(totals[0]))
+                    for (hour in 1..23) lineTo(x(hour), y(totals[hour]))
+                }
+                drawPath(line, S.c.ink, style = Stroke(width = 2.dp.toPx()))
+                for (hour in 0..23) {
+                    val picked = hour == selectedHour
+                    drawCircle(if (totals[hour] > 0) S.c.ink else S.c.ink3, (if (picked) 4.5f else 2.2f).dp.toPx(), Offset(x(hour), y(totals[hour])))
+                    if (picked) drawCircle(S.c.card, 2.dp.toPx(), Offset(x(hour), y(totals[hour])))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 28.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf("00", "03", "06", "09", "12", "15", "18", "21", "24").forEach { T(it, 9.sp, FontWeight.Bold, S.c.ink2) }
+        }
+        if (selectedHour >= 0) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(S.c.tile).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                T("${String.format(java.util.Locale.US, "%02d:00", selectedHour)}–${String.format(java.util.Locale.US, "%02d:00", (selectedHour + 1) % 24)} · ${Calc.fmt(totals[selectedHour])}", 13.sp, FontWeight.ExtraBold)
+                val contributors = series.mapNotNull { (id, values) -> values[selectedHour].takeIf { it > 0 }?.let { id to it } }
+                if (contributors.isEmpty()) Muted("No study recorded in this hour.", size = 10.5.sp)
+                contributors.forEach { (id, minutes) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(subjectChartColor(id)))
+                        T(data.subject(id)?.name ?: "Deleted subject", 11.sp, FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 7.dp), maxLines = 1)
+                        Muted(Calc.fmt(minutes), size = 10.5.sp)
+                    }
+                }
+            }
+        }
+        if (series.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                series.take(4).forEach { (id, _) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(subjectChartColor(id)))
+                        T(data.subject(id)?.name ?: "Other", 9.sp, FontWeight.Medium, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun DaySummarySheetContent(
@@ -199,6 +318,8 @@ fun DayDetailsScreen(
             }
             Muted(if (grouped.isEmpty()) "No study sessions were recorded on this day." else "Longest session: ${Calc.fmt(longest)}")
         }
+
+        HourlyFrequencyPolygon(data, date, zone)
 
         Panel(gap = 11.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
