@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -167,13 +168,16 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
                             detectTapGestures { tap ->
                                 val dx = tap.x - size.width / 2f
                                 val dy = tap.y - size.height / 2f
-                                var angle = (atan2(dy, dx) * 180.0 / PI + 90.0 + 360.0) % 360.0
-                                var cursor = 0.0
-                                selectedSlice = chartValues.indexOfFirst { item ->
-                                    val sweep = item.second.toDouble() / total * 360.0
-                                    val hit = angle >= cursor && angle < cursor + sweep
-                                    cursor += sweep
-                                    hit
+                                val radius = size.minDimension / 2f
+                                if (dx * dx + dy * dy <= radius * radius) {
+                                    val angle = (atan2(dy, dx) * 180.0 / PI + 90.0 + 360.0) % 360.0
+                                    var cursor = 0.0
+                                    selectedSlice = chartValues.indexOfFirst { item ->
+                                        val sweep = item.second.toDouble() / total * 360.0
+                                        val hit = angle >= cursor && angle < cursor + sweep
+                                        cursor += sweep
+                                        hit
+                                    }
                                 }
                             }
                         }
@@ -183,7 +187,7 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
                             val sweep = item.second.toFloat() / total * 360f
                             drawArc(chartColors[i % chartColors.size], start, sweep, true)
                             if (i == selectedSlice) {
-                                drawArc(Color.White.copy(alpha = .28f), start, sweep, true)
+                                drawArc(c.card, start, sweep, true, style = Stroke(width = 3.dp.toPx()))
                             }
                             start += sweep
                         }
