@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - fix/stability-before-features
+      - feature/analytics-suite
 
 permissions:
   contents: read
