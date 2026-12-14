@@ -386,8 +386,9 @@ fun DayDetailsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     T(data.subject(session.subjectId)?.name ?: "Deleted subject", 13.sp, FontWeight.Bold)
+                    Muted("Active intervals")
                     sessionBlocks.sortedBy { it.start }.forEach { block ->
-                        Muted("${clockTime(block.start, zone)} – ${clockTime(block.end, zone)} · ${Calc.fmt(block.minutes)}")
+                        Muted("${clockTime(block.start, zone)} – ${clockTime(block.end, zone)}")
                     }
                     T("Total on this day: ${Calc.fmt(dayTotal(sessionBlocks))}", 12.sp, FontWeight.Bold)
                 }
