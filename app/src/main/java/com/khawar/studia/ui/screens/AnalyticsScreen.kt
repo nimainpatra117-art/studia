@@ -211,7 +211,7 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
                             ) {
                                 Box(Modifier.size(8.dp).background(chartColors[i % chartColors.size], CircleShape))
                                 Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                    T(item.first?.name ?: "Other subjects", 12.sp, FontWeight.Bold, maxLines = 1)
+                                    T(if (item.first == null) "Other subjects" else "${item.first.symbol ?: "●"}  ${item.first.name}", 12.sp, FontWeight.Bold, maxLines = 1)
                                     Muted("${Calc.fmt(item.second)} · ${(item.second * 100f / total).roundToInt()}%", size = 10.5.sp)
                                 }
                             }
@@ -229,7 +229,7 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.tile).padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        T(subject?.name ?: "Other subjects", 14.sp, FontWeight.ExtraBold)
+                        T(if (subject == null) "Other subjects" else "${subject.symbol ?: "●"}  ${subject.name}", 14.sp, FontWeight.ExtraBold)
                         T(Calc.fmt(selected.second), 20.sp, FontWeight.ExtraBold)
                         Muted("${(selected.second * 100f / total).roundToInt()}% of study time in ${info.title}.", size = 10.5.sp)
                         if (subject != null) {
