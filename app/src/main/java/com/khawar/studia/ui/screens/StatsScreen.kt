@@ -196,7 +196,7 @@ fun StatsScreen(vm: AppViewModel, data: AppData, onDaySelected: (LocalDate) -> U
             per.forEach { (s, m) ->
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row {
-                        T(s.name, 13.5.sp, FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
+                        T("${s.symbol ?: "●"}  ${s.name}", 13.5.sp, FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
                         Muted(Calc.fmt(m), size = 13.5.sp)
                     }
                     Blocks(20, maxOf(1, Math.round(m * 20f / top)))
