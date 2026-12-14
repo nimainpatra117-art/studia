@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.khawar.studia.AppViewModel
 import com.khawar.studia.data.AppData
-import com.khawar.studia.data.Calc
 import com.khawar.studia.data.RunState
 import com.khawar.studia.ui.components.Blocks
 import com.khawar.studia.ui.components.CardShape
@@ -67,10 +66,14 @@ import java.util.Locale
 fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
     val c = S.c
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(run.start) {
+    LaunchedEffect(run.start, run.pausedAt, run.extra) {
         while (true) {
             now = System.currentTimeMillis()
-            if (now >= vm.store.value.run?.endsAt ?: Long.MAX_VALUE) { vm.finishRun(timeUp = true); break }
+            val currentRun = vm.store.value.run ?: break
+            if (currentRun.pausedAt == null && now >= currentRun.endsAt) {
+                vm.finishRun(timeUp = true)
+                break
+            }
             delay(1000 - now % 1000)
         }
     }
@@ -79,19 +82,18 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
     BackHandler { /* stay on the session; slide to finish to leave */ }
 
     val total = (run.minutes + run.extra) * 60_000L
-    val left = (run.endsAt - now).coerceAtLeast(0)
+    val left = run.remainingMillis(now)
     val done = ((1 - left.toFloat() / total) * 30).toInt().coerceIn(0, 30)
     val subject = data.subject(run.subjectId)
     val topic = data.topic(run.topicId)?.second
     val ends = DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(vm.zone))
     val used = run.extra / 5
+    val paused = run.pausedAt != null
 
     CompositionLocalProvider(LocalContentColor provides c.lockInk) {
-      // Fills the screen with Finish at the bottom; on short screens (e.g. landscape)
-      // the whole thing scrolls instead, so Finish is always reachable.
       BoxWithConstraints(
           Modifier.fillMaxSize().background(c.lockBg)
-              .clickable(remember { MutableInteractionSource() }, null) {}   // swallow taps meant for screens below
+              .clickable(remember { MutableInteractionSource() }, null) {}
               .statusBarsPadding().navigationBarsPadding()
       ) {
         Column(
@@ -100,7 +102,6 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp), contentAlignment = Alignment.Center) { Wordmark(20.dp) }
-            // What you're studying comes first and large
             LockTile(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Lbl("Studying", color = c.lockInk2)
@@ -108,17 +109,15 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
                     T(topic?.title ?: "Any topic", 15.sp, FontWeight.Medium, c.lockInk2)
                 }
             }
-            // One countdown, read at a glance: 47:58, or 1:05:23 for long sessions
             LockTile(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     PixelText(countdown(left), 100.dp, soft = c.lockInk2)
-                    Lbl("Remaining", color = c.lockInk2)
+                    Lbl(if (paused) "Paused · time frozen" else "Remaining", color = c.lockInk2)
                     Blocks(30, done, empty = c.lockDim, doneColor = c.lockInk)
                 }
             }
-            // Smaller controls underneath
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val canExtend = used < 4
+                val canExtend = used < 4 && !paused
                 LockTile(
                     Modifier.weight(1f).fillMaxHeight().alpha(if (canExtend) 1f else .5f)
                         .then(if (canExtend) Modifier.press { vm.extend() } else Modifier)
@@ -141,6 +140,19 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
                     }
                 }
             }
+            LockTile(
+                Modifier.fillMaxWidth().press {
+                    if (paused) vm.resumeRun() else vm.pauseRun()
+                }
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    T(if (paused) "RESUME SESSION" else "PAUSE SESSION", 14.sp, FontWeight.ExtraBold, c.lockInk)
+                }
+            }
             Spacer(Modifier.weight(1f))
             SlideToConfirm(
                 text = "Slide to finish",
@@ -160,7 +172,7 @@ private fun LockTile(modifier: Modifier, content: @Composable () -> Unit) {
 
 /** Time left as m:ss, or h:mm:ss once it's an hour or more. */
 private fun countdown(ms: Long): String {
-    val total = (ms + 999) / 1000          // round up, so it never shows 0:00 early
+    val total = (ms + 999) / 1000
     val h = total / 3600; val m = (total % 3600) / 60; val sec = total % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
 }
