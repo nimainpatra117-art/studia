@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +44,6 @@ import com.khawar.studia.ui.components.PixelText
 import com.khawar.studia.ui.components.T
 import com.khawar.studia.ui.components.Tile
 import com.khawar.studia.ui.theme.S
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -55,7 +55,7 @@ private enum class AnalyticsPage(val label: String) {
 
 @Composable
 fun AnalyticsScreen(vm: AppViewModel, data: AppData) {
-    var page by remember { mutableIntStateOf(0) }
+    var page by rememberSaveable { mutableIntStateOf(0) }
     val pages = AnalyticsPage.entries
     Column(Modifier.fillMaxSize().padding(top = 4.dp)) {
         Row(
@@ -65,15 +65,6 @@ fun AnalyticsScreen(vm: AppViewModel, data: AppData) {
             pages.forEachIndexed { index, item ->
                 Tile(on = page == index, padding = 11.dp, onClick = { page = index }) {
                     T(item.label, 12.5.sp, FontWeight.Bold)
-                }
-            }
-        }
-        if (page == 0) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Subjects", "Chapters", "Time patterns", "Insights").forEachIndexed { index, label ->
-                    Tile(padding = 9.dp, onClick = { page = index + 1 }) {
-                        T(label, 10.5.sp, FontWeight.Bold)
-                    }
                 }
             }
         }
@@ -88,7 +79,7 @@ fun AnalyticsScreen(vm: AppViewModel, data: AppData) {
 }
 
 @Composable
-private fun RangePicker(vm: AppViewModel) {
+private fun RangePicker(vm: AppViewModel, info: Calc.RangeInfo) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Calc.Range.entries.forEach { range ->
             Tile(on = vm.range == range, padding = 10.dp, onClick = { vm.chooseRange(range) }) {
@@ -97,6 +88,7 @@ private fun RangePicker(vm: AppViewModel) {
         }
         Tile(padding = 10.dp, onClick = { vm.moveRange(-1) }) { T("‹", 15.sp, FontWeight.Bold) }
         Tile(padding = 10.dp, onClick = { vm.moveRange(1) }) { T("›", 15.sp, FontWeight.Bold) }
+        Muted(info.title, Modifier.padding(start = 4.dp), size = 11.sp)
     }
 }
 
@@ -118,7 +110,7 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
     val total = values.sumOf { it.second }
     val chartValues = if (values.size > 5) values.take(4) + listOf(null to values.drop(4).sumOf { it.second }) else values
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        RangePicker(vm)
+        RangePicker(vm, info)
         Panel(gap = 10.dp) {
             Lbl("Subject allocation")
             if (values.isEmpty()) Muted("No study time recorded in this period.")
@@ -173,14 +165,19 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
 @Composable
 private fun ChaptersAnalytics(vm: AppViewModel, data: AppData) {
     val info = range(vm, data)
+    val minutesByTopic = remember(data.sessions, info.from, info.to, vm.zone) {
+        data.sessions.groupBy { it.topicId }.mapValues { (_, sessions) ->
+            sessions.sumOf { Calc.minutesIn(it, info.from, info.to, vm.zone) }
+        }
+    }
     val rows = data.subjects.flatMap { subject ->
         subject.topics.map { topic ->
-            Triple(subject.name, topic, data.sessions.filter { it.topicId == topic.id }.sumOf { Calc.minutesIn(it, info.from, info.to, vm.zone) })
+            Triple(subject.name, topic, minutesByTopic[topic.id] ?: 0)
         }
     }.sortedByDescending { it.third }
     val active = rows.filter { it.third > 0 }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        RangePicker(vm)
+        RangePicker(vm, info)
         Panel {
             Lbl("Chapter time ranking")
             if (active.isEmpty()) Muted("No chapter-level study time recorded in this period.")
@@ -211,19 +208,12 @@ private fun ChaptersAnalytics(vm: AppViewModel, data: AppData) {
                 }
             }
         }
-        Panel {
-            Lbl("Estimated vs recorded")
-            val estimated = rows.sumOf { it.second.estHours }
-            val actual = active.sumOf { it.third }
-            T("Recorded: ${Calc.fmt(actual)}", 13.sp, FontWeight.Bold)
-            Muted("Chapter estimates: ${estimated}h total. Estimates are entered manually and are not a measure of learning.")
-        }
     }
 }
 
 private fun hourAndWeekday(data: AppData, from: LocalDate, to: LocalDate, zone: ZoneId): Pair<IntArray, IntArray> {
-    val hours = IntArray(24)
-    val weekdays = IntArray(7)
+    val hourMillis = LongArray(24)
+    val weekdayMillis = LongArray(7)
     data.sessions.forEach { session ->
         val segments = session.intervals.ifEmpty { listOf(StudyInterval(session.start, session.start + session.minutes * 60_000L)) }
         segments.forEach { segment ->
@@ -234,15 +224,17 @@ private fun hourAndWeekday(data: AppData, from: LocalDate, to: LocalDate, zone: 
                 val nextHour = z.withMinute(0).withSecond(0).withNano(0).plusHours(1).toInstant().toEpochMilli()
                 val end = minOf(segment.end, nextHour)
                 if (!day.isBefore(from) && day.isBefore(to)) {
-                    val minutes = ((end - cursor) / 60_000L).toInt()
-                    hours[z.hour] += minutes
-                    weekdays[z.dayOfWeek.value - 1] += minutes
+                    val elapsed = end - cursor
+                    hourMillis[z.hour] += elapsed
+                    weekdayMillis[z.dayOfWeek.value - 1] += elapsed
                 }
                 cursor = end
             }
         }
     }
-    return hours to weekdays
+    // Accumulate milliseconds across all sessions first; round only once per bucket.
+    return hourMillis.map { (it / 60_000L).toInt() }.toIntArray() to
+        weekdayMillis.map { (it / 60_000L).toInt() }.toIntArray()
 }
 
 @Composable
@@ -254,7 +246,7 @@ private fun TimeAnalytics(vm: AppViewModel, data: AppData) {
     val peakDay = weekdays.indices.maxByOrNull { weekdays[it] } ?: 0
     val labels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        RangePicker(vm)
+        RangePicker(vm, info)
         Panel {
             Lbl("Study by hour")
             if (hours.sum() == 0) Muted("Hourly activity appears once you record sessions.")
@@ -324,7 +316,7 @@ private fun InsightsAnalytics(vm: AppViewModel, data: AppData) {
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        RangePicker(vm)
+        RangePicker(vm, info)
         Panel {
             Lbl("Generated insights")
             Muted("Observations are calculated from recorded time and topic status. They do not measure comprehension.")
