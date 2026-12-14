@@ -61,12 +61,3 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
 }
-
-// The current Android SDK repository does not publish API 37 yet. The
-// dependency AAR metadata check requires API 37, so defer that check while
-// compiling against the latest installed stable platform (API 36).
-tasks.configureEach {
-    if (name == "checkDebugAarMetadata") {
-        enabled = false
-    }
-}
