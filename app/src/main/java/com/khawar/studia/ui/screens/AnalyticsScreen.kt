@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.pointerinput.pointerInput
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +48,7 @@ import com.khawar.studia.ui.components.Lbl
 import com.khawar.studia.ui.components.Muted
 import com.khawar.studia.ui.components.Panel
 import com.khawar.studia.ui.components.PixelText
+import com.khawar.studia.ui.components.press
 import com.khawar.studia.ui.components.T
 import com.khawar.studia.ui.components.Tile
 import com.khawar.studia.ui.theme.S
