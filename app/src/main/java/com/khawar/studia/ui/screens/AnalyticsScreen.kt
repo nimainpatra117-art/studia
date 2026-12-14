@@ -211,7 +211,8 @@ private fun SubjectsAnalytics(vm: AppViewModel, data: AppData) {
                             ) {
                                 Box(Modifier.size(8.dp).background(chartColors[i % chartColors.size], CircleShape))
                                 Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                    T(if (item.first == null) "Other subjects" else "${item.first.symbol ?: "●"}  ${item.first.name}", 12.sp, FontWeight.Bold, maxLines = 1)
+                                    val subject = item.first
+                                    T(subject?.let { "${it.symbol ?: "●"}  ${it.name}" } ?: "Other subjects", 12.sp, FontWeight.Bold, maxLines = 1)
                                     Muted("${Calc.fmt(item.second)} · ${(item.second * 100f / total).roundToInt()}%", size = 10.5.sp)
                                 }
                             }
