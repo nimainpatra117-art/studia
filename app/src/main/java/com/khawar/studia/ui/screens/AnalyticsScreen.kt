@@ -96,7 +96,7 @@ fun AnalyticsScreen(vm: AppViewModel, data: AppData) {
                 }
             }
             when (pages[page]) {
-                AnalyticsPage.OVERVIEW -> StatsScreen(vm, data, onDaySelected = { daySheetDate = it })
+                AnalyticsPage.OVERVIEW -> StatsScreen(vm, data, onDaySelected = { daySheetDate = it }, onOpenFullDay = { fullDayDate = it })
                 AnalyticsPage.SUBJECTS -> SubjectsAnalytics(vm, data)
                 AnalyticsPage.CHAPTERS -> ChaptersAnalytics(vm, data)
                 AnalyticsPage.TIME -> TimeAnalytics(vm, data)
