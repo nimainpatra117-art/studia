@@ -103,10 +103,16 @@ object WidgetRenderer {
             }
             WidgetKind.FOCUS -> {
                 if (run == null) {
+                    views.setChronometer(R.id.widget_primary, SystemClock.elapsedRealtime(), "%s", false)
                     views.setTextViewText(R.id.widget_primary, "Ready to focus")
-                } else {
+                } else if (run.stopwatch) {
                     val elapsed = run.elapsedMillis(System.currentTimeMillis())
                     views.setChronometer(R.id.widget_primary, SystemClock.elapsedRealtime() - elapsed, "%s", run.pausedAt == null)
+                    views.setChronometerCountDown(R.id.widget_primary, false)
+                } else {
+                    val remaining = run.remainingMillis(System.currentTimeMillis())
+                    views.setChronometer(R.id.widget_primary, SystemClock.elapsedRealtime() + remaining, "%s", run.pausedAt == null)
+                    views.setChronometerCountDown(R.id.widget_primary, true)
                 }
                 views.setTextViewText(R.id.widget_secondary, if (run == null) "No active session" else listOfNotNull(currentSubject?.name, data.topic(run.topicId)?.second?.title).joinToString(" · "))
                 views.setTextViewText(R.id.widget_detail, "Today · ${formatMinutes(todayMinutes)} studied")
