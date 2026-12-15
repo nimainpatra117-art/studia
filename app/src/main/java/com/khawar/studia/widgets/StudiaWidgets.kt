@@ -12,6 +12,7 @@ import com.khawar.studia.MainActivity
 import com.khawar.studia.R
 import com.khawar.studia.data.AppData
 import com.khawar.studia.data.DataFile
+import com.khawar.studia.data.Calc
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -62,16 +63,12 @@ object WidgetRenderer {
         val views = RemoteViews(context.packageName, R.layout.widget_studia)
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
-        val todaySessions = data.sessions.filter {
-            LocalDate.ofInstant(java.time.Instant.ofEpochMilli(it.start), zone) == today
-        }
-        val todayMinutes = todaySessions.sumOf { it.minutes }
+        val byDay = Calc.byDay(data.sessions, zone)
+        val todayMinutes = byDay[today] ?: 0
         val weekStart = today.minusDays((today.dayOfWeek.value - 1).toLong())
-        val weekSessions = data.sessions.filter {
-            val date = LocalDate.ofInstant(java.time.Instant.ofEpochMilli(it.start), zone)
-            !date.isBefore(weekStart) && !date.isAfter(today)
-        }
-        val weekMinutes = weekSessions.sumOf { it.minutes }
+        val weekMinutes = byDay.entries.filter { !it.key.isBefore(weekStart) && !it.key.isAfter(today) }.sumOf { it.value }
+        val todaySessions = data.sessions.filter { Calc.day(it.start, zone) == today }
+        val weekSessions = data.sessions.filter { !Calc.day(it.start, zone).isBefore(weekStart) && !Calc.day(it.start, zone).isAfter(today) }
         val openTasks = data.customTasks.filterNot { it.completed }.sortedByDescending { it.created }
         val openTopics = data.subjects.flatMap { subject ->
             subject.topics.filter { it.status != com.khawar.studia.data.Status.DONE }
