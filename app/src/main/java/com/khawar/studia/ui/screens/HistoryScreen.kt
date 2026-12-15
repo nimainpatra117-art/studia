@@ -404,7 +404,7 @@ private fun SessionEditorDialog(
                     OutlinedTextField(endTime, { endTime = it }, modifier = Modifier.weight(1f), label = { T("End · HH:mm") }, singleLine = true)
                 }
                 Muted("If the end time is earlier than the start, it is treated as the next day.", size = 10.5.sp)
-                error?.let { Muted(it, color = S.c.accent) }
+                error?.let { T(it, 11.sp, FontWeight.SemiBold, S.c.accent) }
             }
         },
         confirmButton = {
