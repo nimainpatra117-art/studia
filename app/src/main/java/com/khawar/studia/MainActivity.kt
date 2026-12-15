@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.khawar.studia.ui.StudiaApp
+import com.khawar.studia.widgets.WidgetRenderer
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -34,5 +35,6 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         SessionNotifier.appVisible = false
         vm.store.flush()
+        WidgetRenderer.refreshAll(this)
     }
 }
