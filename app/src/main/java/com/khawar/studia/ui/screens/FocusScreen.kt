@@ -6,6 +6,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.khawar.studia.SessionNotifier
 import androidx.compose.foundation.border
@@ -55,13 +58,21 @@ fun FocusScreen(vm: AppViewModel, data: AppData) {
     val problem by vm.store.problem.collectAsStateWithLifecycle()
     // Ask for notification permission the first time a session starts, so the
     // countdown and "time's up" can show with the app closed. Start either way.
-    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.startRun() }
-    val start = {
+    var stopwatchPending by remember { mutableStateOf(false) }
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (stopwatchPending) vm.startStopwatch() else vm.startRun()
+    }
+    val startWithNotification = { stopwatch: Boolean ->
         if (Build.VERSION.SDK_INT >= 33 && !vm.askedNotifications &&
             !SessionNotifier.canPost(vm.getApplication())
-        ) { vm.askedNotifications = true; askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) }
-        else vm.startRun()
+        ) {
+            vm.askedNotifications = true
+            stopwatchPending = stopwatch
+            askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (stopwatch) vm.startStopwatch() else vm.startRun()
     }
+    val start = { startWithNotification(false) }
+    val startStopwatch = { startWithNotification(true) }
     val c = S.c
     val (subject, topic) = vm.focusTarget(data)
     val len = data.focusLength
@@ -119,7 +130,7 @@ fun FocusScreen(vm: AppViewModel, data: AppData) {
             modifier = Modifier.padding(top = 4.dp),
         ) { start() }
 
-        Tile(Modifier.fillMaxWidth(), onClick = { vm.startStopwatch() }) {
+        Tile(Modifier.fillMaxWidth(), onClick = { startStopwatch() }) {
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     T("Stopwatch", 15.sp, FontWeight.ExtraBold)

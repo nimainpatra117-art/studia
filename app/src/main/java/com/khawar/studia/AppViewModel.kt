@@ -339,7 +339,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (id != null) SessionNotifier.playCompletionSound(getApplication())
         }
         if (id == null) { message = "Under a minute, so nothing was logged"; sheet = null; return }
-        sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp)
+        sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp && !r.stopwatch)
     }
 
     /** Remove a just-logged session (e.g. a two-minute false start). */
