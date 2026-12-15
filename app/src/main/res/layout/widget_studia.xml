@@ -29,15 +29,15 @@
             android:textSize="11sp" />
     </LinearLayout>
 
-    <TextView
+    <Chronometer
         android:id="@+id/widget_primary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="00h 00m"
         android:textColor="@color/widget_text"
         android:textSize="30sp"
-        android:textStyle="normal" />
+        android:textStyle="normal"
+        android:format="%s" />
 
     <TextView
         android:id="@+id/widget_secondary"
