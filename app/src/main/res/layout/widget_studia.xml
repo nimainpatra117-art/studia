@@ -39,6 +39,18 @@
         android:textStyle="normal"
         android:format="%s" />
 
+    <ProgressBar
+        android:id="@+id/widget_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="5dp"
+        android:layout_marginTop="10dp"
+        android:indeterminate="false"
+        android:max="100"
+        android:progress="0"
+        android:progressTint="@color/widget_accent"
+        android:progressBackgroundTint="@color/widget_border" />
+
     <TextView
         android:id="@+id/widget_secondary"
         android:layout_width="match_parent"
