@@ -6,8 +6,9 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.ToneGenerator
+import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
 import android.content.BroadcastReceiver
@@ -113,18 +114,67 @@ object SessionNotifier {
         am.cancel(milestoneIntent(ctx))
     }
 
-    /** A brief notification-stream tone; Android silent mode and DND remain in control. */
-    fun playMilestoneSound(ctx: Context) = playTone(ctx, ToneGenerator.TONE_PROP_ACK, 170)
+    /** Soft, synthesized two-note chime on the notification stream. */
+    fun playMilestoneSound(ctx: Context) = playChime(ctx, completion = false)
 
-    fun playCompletionSound(ctx: Context) = playTone(ctx, ToneGenerator.TONE_PROP_BEEP2, 230)
+    /** A slightly longer three-note version marks the end of a session. */
+    fun playCompletionSound(ctx: Context) = playChime(ctx, completion = true)
 
-    private fun playTone(ctx: Context, tone: Int, duration: Int) {
+    private fun playChime(ctx: Context, completion: Boolean) {
         val audio = ctx.getSystemService(AudioManager::class.java)
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+
         runCatching {
-            val generator = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 35)
-            generator.startTone(tone, duration)
-            Handler(Looper.getMainLooper()).postDelayed({ generator.release() }, duration.toLong() + 100L)
+            val sampleRate = 44_100
+            val notes = if (completion) {
+                listOf(659.25, 830.61, 987.77)
+            } else {
+                listOf(739.99, 987.77)
+            }
+            val noteMs = if (completion) 260 else 300
+            val gapMs = 35
+            val totalMs = notes.size * noteMs + (notes.size - 1) * gapMs
+            val samples = ShortArray(sampleRate * totalMs / 1000)
+
+            notes.forEachIndexed { index, frequency ->
+                val start = (index * (noteMs + gapMs) * sampleRate / 1000)
+                val count = noteMs * sampleRate / 1000
+                for (i in 0 until count) {
+                    val t = i.toDouble() / sampleRate
+                    val progress = i.toDouble() / count
+                    val attack = (progress / 0.10).coerceIn(0.0, 1.0)
+                    val release = ((1.0 - progress) / 0.38).coerceIn(0.0, 1.0)
+                    val envelope = attack * release
+                    val fundamental = kotlin.math.sin(2.0 * Math.PI * frequency * t)
+                    val overtone = 0.18 * kotlin.math.sin(2.0 * Math.PI * frequency * 2.01 * t)
+                    val value = (fundamental + overtone) * envelope * 0.105
+                    val at = start + i
+                    if (at < samples.size) {
+                        samples[at] = (samples[at] + (value * Short.MAX_VALUE).toInt())
+                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    }
+                }
+            }
+
+            @Suppress("DEPRECATION")
+            val track = AudioTrack(
+                AudioManager.STREAM_NOTIFICATION,
+                sampleRate,
+                AudioFormat.CHANNEL_OUT_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                samples.size * 2,
+                AudioTrack.MODE_STATIC,
+            )
+            if (track.state == AudioTrack.STATE_INITIALIZED) {
+                track.write(samples, 0, samples.size)
+                track.play()
+                Handler(Looper.getMainLooper()).postDelayed(
+                    { runCatching { track.stop(); track.release() } },
+                    totalMs.toLong() + 250L,
+                )
+            } else {
+                track.release()
+            }
         }
     }
 
