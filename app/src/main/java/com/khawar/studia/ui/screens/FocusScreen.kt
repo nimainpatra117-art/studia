@@ -118,6 +118,16 @@ fun FocusScreen(vm: AppViewModel, data: AppData) {
             track = c.slider, knob = c.sel, knobContent = c.onSel, hint = c.ink2,
             modifier = Modifier.padding(top = 4.dp),
         ) { start() }
+
+        Tile(Modifier.fillMaxWidth(), onClick = { vm.startStopwatch() }) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    T("Stopwatch", 15.sp, FontWeight.ExtraBold)
+                    Muted("Start an open-ended study session", size = 12.sp)
+                }
+                T("START  →", 12.sp, FontWeight.ExtraBold, c.accent)
+            }
+        }
     }
 }
 

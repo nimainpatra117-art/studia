@@ -68,6 +68,8 @@ data class RunState(
     val intervals: List<StudyInterval> = emptyList(),
     /** Start of the current active segment; defaults preserve old save-file compatibility. */
     val activeStart: Long = start,
+    /** True for an open-ended stopwatch session rather than a countdown. */
+    val stopwatch: Boolean = false,
 ) {
     fun elapsedMillis(now: Long): Long {
         val effectiveNow = pausedAt ?: now
@@ -75,6 +77,7 @@ data class RunState(
     }
 
     fun remainingMillis(now: Long): Long {
+        if (stopwatch) return Long.MAX_VALUE
         return ((minutes + extra) * 60_000L - elapsedMillis(now)).coerceAtLeast(0)
     }
 

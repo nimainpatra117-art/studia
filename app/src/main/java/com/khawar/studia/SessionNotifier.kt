@@ -6,6 +6,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.Handler
+import android.os.Looper
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -28,6 +32,8 @@ object SessionNotifier {
     private const val CHANNEL_DONE = "session_done"
     private const val ID_RUNNING = 1
     private const val ID_DONE = 2
+    private const val ACTION_MILESTONE = "com.khawar.studia.STUDY_MILESTONE"
+    private const val MILESTONE_REQUEST = 1
 
     /** True while the app is on screen; the "time's up" notification is skipped then. */
     @Volatile var appVisible = false
@@ -53,18 +59,18 @@ object SessionNotifier {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** Show the countdown and set the alarm for the end. Safe to call again (e.g. after +5 min). */
+    /** Keep a quiet ongoing timer visible and schedule the next hourly sound milestone. */
     fun start(ctx: Context, run: RunState, what: String, zone: ZoneId) {
         val nm = channels(ctx)
         if (canPost(ctx)) {
-            val ends = DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(zone))
+            val ends = if (run.stopwatch) "Stopwatch running" else "Ends at " + DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(zone))
             val n = Notification.Builder(ctx, CHANNEL_RUNNING)
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle("Studying $what")
-                .setContentText("Ends at $ends")
+                .setContentText(ends)
                 .setUsesChronometer(true)
-                .setChronometerCountDown(true)
-                .setWhen(run.endsAt)
+                .setChronometerCountDown(!run.stopwatch)
+                .setWhen(if (run.stopwatch) run.start else run.endsAt)
                 .setShowWhen(true)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -74,35 +80,73 @@ object SessionNotifier {
             nm.notify(ID_RUNNING, n)
         }
         val am = ctx.getSystemService(AlarmManager::class.java)
-        val pi = alarmIntent(ctx, what, run.minutes + run.extra)
-        // Exact if Android allows it; otherwise as close as the system permits.
-        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, run.endsAt, pi)
-        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, run.endsAt, pi)
+        if (!run.stopwatch) {
+            val pi = alarmIntent(ctx, what, run.minutes + run.extra)
+            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, run.endsAt, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, run.endsAt, pi)
+        } else {
+            am.cancel(alarmIntent(ctx))
+        }
+        scheduleMilestone(ctx, run)
+    }
+
+    private fun milestoneIntent(ctx: Context) = PendingIntent.getBroadcast(
+        ctx, MILESTONE_REQUEST, Intent(ctx, SessionAlarmReceiver::class.java).setAction(ACTION_MILESTONE),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun scheduleMilestone(ctx: Context, run: RunState) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val elapsed = run.elapsedMillis(System.currentTimeMillis())
+        val untilNextHour = 3_600_000L - (elapsed % 3_600_000L)
+        val at = System.currentTimeMillis() + untilNextHour
+        val pi = milestoneIntent(ctx)
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
     /** The session ended or was finished early: remove the countdown and the alarm. */
     fun stop(ctx: Context) {
         ctx.getSystemService(NotificationManager::class.java).cancel(ID_RUNNING)
-        ctx.getSystemService(AlarmManager::class.java).cancel(alarmIntent(ctx))
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        am.cancel(alarmIntent(ctx))
+        am.cancel(milestoneIntent(ctx))
+    }
+
+    /** A brief notification-stream tone; Android silent mode and DND remain in control. */
+    fun playMilestoneSound(ctx: Context) = playTone(ctx, ToneGenerator.TONE_PROP_ACK, 170)
+
+    fun playCompletionSound(ctx: Context) = playTone(ctx, ToneGenerator.TONE_PROP_BEEP2, 230)
+
+    private fun playTone(ctx: Context, tone: Int, duration: Int) {
+        val audio = ctx.getSystemService(AudioManager::class.java)
+        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        runCatching {
+            val generator = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 35)
+            generator.startTone(tone, duration)
+            Handler(Looper.getMainLooper()).postDelayed({ generator.release() }, duration.toLong() + 100L)
+        }
+    }
+
+    fun milestone(ctx: Context) {
+        playMilestoneSound(ctx)
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val pi = milestoneIntent(ctx)
+        val next = System.currentTimeMillis() + 3_600_000L
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
     }
 
     fun timeUp(ctx: Context, what: String, minutes: Int) {
-        val nm = channels(ctx)
-        nm.cancel(ID_RUNNING)
-        if (appVisible || !canPost(ctx)) return
-        val n = Notification.Builder(ctx, CHANNEL_DONE)
-            .setSmallIcon(R.drawable.ic_stat_timer)
-            .setContentTitle("Session complete")
-            .setContentText("$minutes min of $what. Open Studia to see your progress.")
-            .setAutoCancel(true)
-            .setContentIntent(openApp(ctx))
-            .build()
-        nm.notify(ID_DONE, n)
+        ctx.getSystemService(NotificationManager::class.java).cancel(ID_RUNNING)
+        ctx.getSystemService(AlarmManager::class.java).cancel(milestoneIntent(ctx))
+        if (!appVisible) playCompletionSound(ctx)
     }
 }
 
 class SessionAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        SessionNotifier.timeUp(context, intent.getStringExtra("what") ?: "your subject", intent.getIntExtra("minutes", 0))
+        if (intent.action == "com.khawar.studia.STUDY_MILESTONE") SessionNotifier.milestone(context)
+        else SessionNotifier.timeUp(context, intent.getStringExtra("what") ?: "your subject", intent.getIntExtra("minutes", 0))
     }
 }

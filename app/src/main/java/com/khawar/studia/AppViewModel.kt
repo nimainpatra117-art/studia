@@ -253,12 +253,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.value.run?.let { notifyRun(it) }
     }
 
-    /** Freeze elapsed time and cancel the end alarm while the session is paused. */
+    /** Start an open-ended session using the same subject, storage and analytics pipeline. */
+    fun startStopwatch() {
+        val (s, t) = focusTarget(data)
+        if (s == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject; return }
+        store.update { it.copy(run = RunState(System.currentTimeMillis(), 0, 0, s.id, t?.id, stopwatch = true)) }
+        store.value.run?.let { notifyRun(it) }
+    }
+
+    /** Freeze elapsed time and cancel alarms while the session is paused. */
     fun pauseRun() {
         val now = System.currentTimeMillis()
         // The countdown can reach zero between UI frames. Never turn an expired run into a paused one.
         val current = data.run ?: return
-        if (current.pausedAt == null && current.remainingMillis(now) <= 0L) {
+        if (!current.stopwatch && current.pausedAt == null && current.remainingMillis(now) <= 0L) {
             finishRun(timeUp = true)
             return
         }
@@ -288,7 +296,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun extend() {
-        store.update { d -> d.run?.let { if (it.extra < 20) d.copy(run = it.copy(extra = it.extra + 5)) else d } ?: d }
+        store.update { d -> d.run?.let { if (!it.stopwatch && it.extra < 20) d.copy(run = it.copy(extra = it.extra + 5)) else d } ?: d }
         store.value.run?.let { notifyRun(it) }
     }
 
@@ -300,10 +308,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val r = data.run ?: return
         val planned = r.minutes + r.extra
         val actualMillis = r.elapsedMillis(System.currentTimeMillis())
-        val minutes = if (timeUp) planned else Calc.loggedMinutes(actualMillis, planned)
+        val minutes = when {
+            r.stopwatch -> (actualMillis / 60_000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            timeUp -> planned
+            else -> Calc.loggedMinutes(actualMillis, planned)
+        }
         val id = if (minutes > 0 && data.subject(r.subjectId) != null) newId() else null
         val rawIntervals = if (r.pausedAt != null) r.intervals else {
-            val end = if (timeUp) r.start + planned * 60_000L + r.pausedMillis else System.currentTimeMillis()
+            val end = if (timeUp && !r.stopwatch) r.start + planned * 60_000L + r.pausedMillis else System.currentTimeMillis()
             r.intervals + com.khawar.studia.data.StudyInterval(r.activeStart, end.coerceAtLeast(r.activeStart))
         }
         // Sessions store whole minutes. Trim interval milliseconds to the same total
@@ -322,7 +334,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             next
         }
-        runCatching { SessionNotifier.stop(getApplication()) }
+        runCatching {
+            SessionNotifier.stop(getApplication())
+            if (id != null) SessionNotifier.playCompletionSound(getApplication())
+        }
         if (id == null) { message = "Under a minute, so nothing was logged"; sheet = null; return }
         sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp)
     }
