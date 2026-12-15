@@ -73,6 +73,11 @@ object WidgetRenderer {
         }
         val weekMinutes = weekSessions.sumOf { it.minutes }
         val openTasks = data.customTasks.filterNot { it.completed }.sortedByDescending { it.created }
+        val openTopics = data.subjects.flatMap { subject ->
+            subject.topics.filter { it.status != com.khawar.studia.data.Status.DONE }
+                .map { "${subject.name} · ${it.title}" }
+        }
+        val todayItems = (openTasks.map { it.title } + openTopics).take(3)
         val run = data.run
         val currentSubject = data.subject(run?.subjectId ?: data.focusSubjectId)
 
@@ -116,8 +121,8 @@ object WidgetRenderer {
             }
             WidgetKind.TODAY -> {
                 views.setTextViewText(R.id.widget_primary, "${formatMinutes(todayMinutes)} studied")
-                views.setTextViewText(R.id.widget_secondary, if (openTasks.isEmpty()) "No open tasks · Add one in Studia" else "${openTasks.size} open tasks")
-                views.setTextViewText(R.id.widget_detail, "Goal ${formatMinutes(data.settings.goalMinutes)} · Tap a task below")
+                views.setTextViewText(R.id.widget_secondary, if (todayItems.isEmpty()) "No open tasks or chapters" else "${openTasks.size} custom tasks · ${openTopics.size} open chapters")
+                views.setTextViewText(R.id.widget_detail, "Goal ${formatMinutes(data.settings.goalMinutes)} · Tap below to open Studia")
                 views.setTextViewText(R.id.widget_action, "OPEN TASKS")
             }
         }
@@ -129,10 +134,10 @@ object WidgetRenderer {
 
         val taskRows = listOf(R.id.widget_task_1, R.id.widget_task_2, R.id.widget_task_3)
         taskRows.forEachIndexed { index, rowId ->
-            val task = openTasks.getOrNull(index)
-            views.setViewVisibility(rowId, if (kind == WidgetKind.TODAY && task != null) View.VISIBLE else View.GONE)
-            if (task != null && kind == WidgetKind.TODAY) {
-                views.setTextViewText(rowId, "○  ${task.title}")
+            val item = todayItems.getOrNull(index)
+            views.setViewVisibility(rowId, if (kind == WidgetKind.TODAY && item != null) View.VISIBLE else View.GONE)
+            if (item != null && kind == WidgetKind.TODAY) {
+                views.setTextViewText(rowId, "○  ${item}")
                 views.setOnClickPendingIntent(rowId, pi)
             }
         }
