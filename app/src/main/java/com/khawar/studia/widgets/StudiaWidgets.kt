@@ -104,6 +104,7 @@ object WidgetRenderer {
         })
         when (kind) {
             WidgetKind.DAILY -> {
+                views.setViewVisibility(R.id.widget_progress, View.VISIBLE)
                 views.setTextViewText(R.id.widget_primary, formatMinutes(todayMinutes))
                 views.setTextViewText(R.id.widget_secondary, "${todaySessions.size} sessions · Goal ${formatMinutes(data.settings.goalMinutes)}")
                 views.setTextViewText(R.id.widget_detail, "${formatMinutes(weekMinutes)} studied this week")
@@ -111,6 +112,7 @@ object WidgetRenderer {
                 views.setTextViewText(R.id.widget_action, "OPEN TODAY")
             }
             WidgetKind.WEEKLY -> {
+                views.setViewVisibility(R.id.widget_progress, View.VISIBLE)
                 views.setTextViewText(R.id.widget_primary, formatMinutes(weekMinutes))
                 val days = today.dayOfWeek.value.coerceAtLeast(1)
                 views.setTextViewText(R.id.widget_secondary, "${formatMinutes(weekMinutes / days)} daily average")
@@ -119,6 +121,7 @@ object WidgetRenderer {
                 views.setTextViewText(R.id.widget_action, "OPEN ANALYTICS")
             }
             WidgetKind.FOCUS -> {
+                views.setViewVisibility(R.id.widget_progress, View.VISIBLE)
                 if (run == null) {
                     views.setChronometer(R.id.widget_primary, SystemClock.elapsedRealtime(), "%s", false)
                     views.setTextViewText(R.id.widget_primary, "Ready to focus")
@@ -137,6 +140,7 @@ object WidgetRenderer {
                 views.setTextViewText(R.id.widget_action, if (run == null) "OPEN STUDIA" else "VIEW SESSION")
             }
             WidgetKind.SUBJECTS -> {
+                views.setViewVisibility(R.id.widget_progress, View.GONE)
                 val lines = data.subjects.take(3).joinToString("   ·   ") { subject ->
                     val mins = data.sessions.filter { it.subjectId == subject.id }.sumOf { it.minutes }
                     "${subject.name}: ${formatMinutes(mins)}"
@@ -148,6 +152,7 @@ object WidgetRenderer {
                 views.setTextViewText(R.id.widget_action, "OPEN SUBJECTS")
             }
             WidgetKind.TODAY -> {
+                views.setViewVisibility(R.id.widget_progress, View.VISIBLE)
                 views.setTextViewText(R.id.widget_primary, "${formatMinutes(todayMinutes)} studied")
                 views.setTextViewText(R.id.widget_secondary, if (todayItems.isEmpty()) "No open tasks or chapters" else "${openTasks.size} custom tasks · ${openTopics.size} open chapters")
                 views.setTextViewText(R.id.widget_detail, "Goal ${formatMinutes(data.settings.goalMinutes)} · Tap below to open Studia")
