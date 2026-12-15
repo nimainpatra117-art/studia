@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.view.View
+import android.os.SystemClock
 import android.widget.RemoteViews
 import com.khawar.studia.MainActivity
 import com.khawar.studia.R
@@ -101,7 +102,12 @@ object WidgetRenderer {
                 views.setTextViewText(R.id.widget_action, "OPEN ANALYTICS")
             }
             WidgetKind.FOCUS -> {
-                views.setTextViewText(R.id.widget_primary, if (run == null) "Ready to focus" else formatDuration(run.elapsedMillis(System.currentTimeMillis())))
+                if (run == null) {
+                    views.setTextViewText(R.id.widget_primary, "Ready to focus")
+                } else {
+                    val elapsed = run.elapsedMillis(System.currentTimeMillis())
+                    views.setChronometer(R.id.widget_primary, SystemClock.elapsedRealtime() - elapsed, "%s", run.pausedAt == null)
+                }
                 views.setTextViewText(R.id.widget_secondary, if (run == null) "No active session" else listOfNotNull(currentSubject?.name, data.topic(run.topicId)?.second?.title).joinToString(" · "))
                 views.setTextViewText(R.id.widget_detail, "Today · ${formatMinutes(todayMinutes)} studied")
                 views.setTextViewText(R.id.widget_action, if (run == null) "OPEN STUDIA" else "VIEW SESSION")
