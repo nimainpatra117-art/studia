@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.khawar.studia.data.AppData
 import com.khawar.studia.data.Calc
+import com.khawar.studia.data.CustomTask
 import com.khawar.studia.data.DocumentRemote
 import com.khawar.studia.data.RunState
 import com.khawar.studia.data.Sample
@@ -407,6 +408,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.update { d -> d.copy(subjects = d.subjects.filter { it.id != id }, sessions = d.sessions.filter { it.subjectId != id }) }
         subjectId = null
         confirm = null
+    }
+
+    // ---------- standalone custom tasks ----------
+
+    fun addCustomTask(title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        store.update { d ->
+            d.copy(customTasks = d.customTasks + CustomTask(id = newId(), title = clean))
+        }
+    }
+
+    fun renameCustomTask(id: String, title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        store.update { d -> d.copy(customTasks = d.customTasks.map { if (it.id == id) it.copy(title = clean) else it }) }
+    }
+
+    fun completeCustomTask(id: String, completed: Boolean) {
+        val now = System.currentTimeMillis()
+        store.update { d ->
+            d.copy(customTasks = d.customTasks.map { task ->
+                if (task.id != id) task else {
+                    val accumulated = task.trackedMillis +
+                        (task.timerStartedAt?.let { (now - it).coerceAtLeast(0L) } ?: 0L)
+                    task.copy(completed = completed, completedAt = if (completed) now else null,
+                        trackedMillis = accumulated, timerStartedAt = null)
+                }
+            })
+        }
+    }
+
+    fun startCustomTaskTimer(id: String) {
+        val now = System.currentTimeMillis()
+        store.update { d ->
+            d.copy(customTasks = d.customTasks.map { task ->
+                if (task.id == id && !task.completed && task.timerStartedAt == null)
+                    task.copy(timerStartedAt = now) else task
+            })
+        }
+    }
+
+    fun pauseCustomTaskTimer(id: String) {
+        val now = System.currentTimeMillis()
+        store.update { d ->
+            d.copy(customTasks = d.customTasks.map { task ->
+                if (task.id == id && task.timerStartedAt != null)
+                    task.copy(trackedMillis = task.trackedMillis + (now - task.timerStartedAt).coerceAtLeast(0L), timerStartedAt = null)
+                else task
+            })
+        }
+    }
+
+    fun deleteCustomTask(id: String) {
+        store.update { d -> d.copy(customTasks = d.customTasks.filterNot { it.id == id }) }
     }
 
     // ---------- stats ----------
