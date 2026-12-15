@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -54,6 +55,7 @@ import com.khawar.studia.ui.components.Tile
 import com.khawar.studia.ui.components.press
 import com.khawar.studia.ui.theme.S
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FocusScreen(vm: AppViewModel, data: AppData) {
     val problem by vm.store.problem.collectAsStateWithLifecycle()
