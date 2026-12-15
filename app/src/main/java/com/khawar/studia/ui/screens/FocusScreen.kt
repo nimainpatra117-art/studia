@@ -139,6 +139,8 @@ fun FocusScreen(vm: AppViewModel, data: AppData) {
                 T("START  →", 12.sp, FontWeight.ExtraBold, c.accent)
             }
         }
+
+        CustomTasksPanel(vm, data)
     }
 }
 
