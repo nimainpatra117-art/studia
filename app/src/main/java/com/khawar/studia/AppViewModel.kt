@@ -343,6 +343,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp && !r.stopwatch)
     }
 
+    /** Add or replace a manually logged session using the same analytics record as timer sessions. */
+    fun saveManualSession(id: String?, subjectId: String, topicId: String?, start: Long, end: Long): Boolean {
+        if (data.subject(subjectId) == null || end <= start) return false
+        val duration = ((end - start) / 60_000L).toInt()
+        if (duration <= 0 || duration > 24 * 60) return false
+        val sessionId = id ?: newId()
+        val session = Session(
+            id = sessionId,
+            subjectId = subjectId,
+            topicId = topicId?.takeIf { data.topic(it)?.first?.id == subjectId },
+            start = start,
+            minutes = duration,
+            intervals = listOf(com.khawar.studia.data.StudyInterval(start, start + duration * 60_000L)),
+        )
+        store.update { d ->
+            val updated = if (id == null) d.sessions + session
+                else d.sessions.map { if (it.id == id) session else it }
+            d.copy(sessions = updated)
+        }
+        return true
+    }
+
+    fun deleteHistorySession(id: String) {
+        store.update { d -> d.copy(sessions = d.sessions.filterNot { it.id == id }) }
+    }
+
     /** Remove a just-logged session (e.g. a two-minute false start). */
     fun discardSession(id: String) {
         store.update { d -> d.copy(sessions = d.sessions.filter { it.id != id }) }
