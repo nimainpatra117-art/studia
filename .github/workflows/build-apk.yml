@@ -9,6 +9,7 @@ on:
       - feature/analytics-suite
       - fix/analytics-review
       - feature/interactive-analytics
+      - feature/stopwatch-audio-feedback
 
 permissions:
   contents: read
