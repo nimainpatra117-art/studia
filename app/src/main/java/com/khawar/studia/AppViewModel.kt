@@ -444,8 +444,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis()
         store.update { d ->
             d.copy(customTasks = d.customTasks.map { task ->
-                if (task.id == id && !task.completed && task.timerStartedAt == null)
-                    task.copy(timerStartedAt = now) else task
+                when {
+                    task.id == id && !task.completed && task.timerStartedAt == null ->
+                        task.copy(timerStartedAt = now)
+                    task.timerStartedAt != null ->
+                        task.copy(trackedMillis = task.trackedMillis + (now - task.timerStartedAt).coerceAtLeast(0L), timerStartedAt = null)
+                    else -> task
+                }
             })
         }
     }
