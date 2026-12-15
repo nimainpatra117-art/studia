@@ -65,7 +65,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
     var editing by remember { mutableStateOf<Session?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var showCalendar by remember { mutableStateOf(false) }
-    var calendarDate by rememberSaveable { mutableStateOf(today.toString()) }
+    var calendarDate by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteTarget by remember { mutableStateOf<Session?>(null) }
 
     val sessions = data.sessions.sortedByDescending { it.start }
@@ -195,7 +195,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             }
         }
 
-        val picked = runCatching { LocalDate.parse(calendarDate) }.getOrNull()
+        val picked = calendarDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         if (picked != null) {
             val pickedItems = sessions.filter { Calc.day(it.start, vm.zone) == picked }
             Panel(gap = 6.dp) {
@@ -210,7 +210,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
     }
 
     if (showCalendar) {
-        val initial = runCatching { LocalDate.parse(calendarDate) }.getOrDefault(today)
+        val initial = calendarDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: today
         val picker = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(vm.zone).toInstant().toEpochMilli())
         DatePickerDialog(
             onDismissRequest = { showCalendar = false },
@@ -274,7 +274,7 @@ private fun SessionRows(
         val subject = data.subject(session.subjectId)?.name ?: "Deleted subject"
         val chapter = data.topic(session.topicId)?.second?.title
         val start = Instant.ofEpochMilli(session.start).atZone(vm.zone).toLocalTime()
-        val endMillis = session.intervals.lastOrNull()?.end ?: session.start + session.minutes * 60_000L
+        val endMillis = session.start + session.minutes * 60_000L
         val end = Instant.ofEpochMilli(endMillis).atZone(vm.zone).toLocalTime()
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -359,7 +359,7 @@ private fun SessionEditorDialog(
     val now = LocalDateTime.now(zone)
     val startDt = initial?.let { Instant.ofEpochMilli(it.start).atZone(zone).toLocalDateTime() } ?: now.minusHours(1)
     val endDt = initial?.let {
-        Instant.ofEpochMilli(it.intervals.lastOrNull()?.end ?: it.start + it.minutes * 60_000L).atZone(zone).toLocalDateTime()
+        Instant.ofEpochMilli(it.start + it.minutes * 60_000L).atZone(zone).toLocalDateTime()
     } ?: now
     var subjectId by remember(initial?.id) { mutableStateOf(initial?.subjectId ?: data.subjects.firstOrNull()?.id.orEmpty()) }
     var topicId by remember(initial?.id) { mutableStateOf(initial?.topicId) }
