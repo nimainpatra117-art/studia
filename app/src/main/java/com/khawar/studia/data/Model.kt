@@ -54,6 +54,21 @@ data class Settings(
     val defaultLength: Int = 50,
 )
 
+/** A standalone one-off task. Its optional timer is deliberately separate from study analytics. */
+@Serializable
+data class CustomTask(
+    val id: String,
+    val title: String,
+    val created: Long = System.currentTimeMillis(),
+    val completed: Boolean = false,
+    val completedAt: Long? = null,
+    val trackedMillis: Long = 0,
+    val timerStartedAt: Long? = null,
+) {
+    fun elapsedMillis(now: Long = System.currentTimeMillis()): Long =
+        trackedMillis + (timerStartedAt?.let { (now - it).coerceAtLeast(0L) } ?: 0L)
+}
+
 /** A focus session in progress. Stored, so it survives the app being closed. */
 @Serializable
 data class RunState(
@@ -98,6 +113,8 @@ data class AppData(
     val focusSubjectId: String? = null,
     val focusTopicId: String? = null,
     val focusLength: Int = 50,
+    /** Standalone one-off tasks, kept separate from subject/chapter analytics. */
+    val customTasks: List<CustomTask> = emptyList(),
     /** When this data was last changed, on any device. Newest copy wins when syncing. */
     val savedAt: Long = 0,
 ) {
