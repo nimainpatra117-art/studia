@@ -346,16 +346,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Add or replace a manually logged session using the same analytics record as timer sessions. */
     fun saveManualSession(id: String?, subjectId: String, topicId: String?, start: Long, end: Long): Boolean {
         if (data.subject(subjectId) == null || end <= start) return false
-        val duration = ((end - start) / 60_000L).toInt()
+        val existing = id?.let { wanted -> data.sessions.firstOrNull { it.id == wanted } }
+        if (id != null && existing == null) return false
+
+        val segments = if (existing == null) {
+            listOf(com.khawar.studia.data.StudyInterval(start, end))
+        } else {
+            val original = existing.intervals.ifEmpty {
+                listOf(com.khawar.studia.data.StudyInterval(
+                    existing.start, existing.start + existing.minutes * 60_000L
+                ))
+            }
+            val shift = start - existing.start
+            original.map { interval ->
+                com.khawar.studia.data.StudyInterval(interval.start + shift, interval.end + shift)
+            }.toMutableList().also { shifted ->
+                val last = shifted.last()
+                if (end <= last.start) return false
+                shifted[shifted.lastIndex] = last.copy(end = end)
+            }
+        }
+        if (segments.any { it.end <= it.start } ||
+            segments.zipWithNext().any { (a, b) -> b.start < a.end }) return false
+        val totalMillis = segments.sumOf { it.end - it.start }
+        val duration = (totalMillis / 60_000L).toInt()
         if (duration <= 0 || duration > 24 * 60) return false
-        val sessionId = id ?: newId()
+
         val session = Session(
-            id = sessionId,
+            id = id ?: newId(),
             subjectId = subjectId,
             topicId = topicId?.takeIf { data.topic(it)?.first?.id == subjectId },
             start = start,
             minutes = duration,
-            intervals = listOf(com.khawar.studia.data.StudyInterval(start, start + duration * 60_000L)),
+            intervals = segments,
         )
         store.update { d ->
             val updated = if (id == null) d.sessions + session
