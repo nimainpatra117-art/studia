@@ -150,10 +150,10 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
                 PeriodCard(
                     title = "${Calc.short(from)} – ${Calc.short(to.minusDays(1))}",
                     subtitle = "${Calc.fmt(total / 7.0)} daily average · ${Calc.fmt(total)} total",
-                    expanded = expandedKey == "week:$from",
-                    onClick = { expandedKey = if (expandedKey == "week:$from") null else "week:$from" },
+                    expanded = isOpen(expandedKey, "week:$from"),
+                    onClick = { expandedKey = if (isOpen(expandedKey, "week:$from")) null else "week:$from" },
                 ) {
-                    DayBreakdown(from, to, items, data, vm, expandedKey, { expandedKey = it },
+                    DayBreakdown(from, to, items, data, vm, "week:$from", expandedKey, { expandedKey = it },
                         onEdit = { editing = it; showEditor = true }, onDelete = { deleteTarget = it })
                 }
             }
@@ -168,10 +168,10 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
                 PeriodCard(
                     title = "${from.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${from.year}",
                     subtitle = "${Calc.fmt(total.toDouble() / days)} daily average · ${Calc.fmt(total)} total",
-                    expanded = expandedKey == "month:$from",
-                    onClick = { expandedKey = if (expandedKey == "month:$from") null else "month:$from" },
+                    expanded = isOpen(expandedKey, "month:$from"),
+                    onClick = { expandedKey = if (isOpen(expandedKey, "month:$from")) null else "month:$from" },
                 ) {
-                    WeekBreakdown(from, to, items, data, vm, expandedKey, { expandedKey = it },
+                    WeekBreakdown(from, to, items, data, vm, "month:$from", expandedKey, { expandedKey = it },
                         onEdit = { editing = it; showEditor = true }, onDelete = { deleteTarget = it })
                 }
             }
@@ -186,10 +186,10 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
                 PeriodCard(
                     title = from.year.toString(),
                     subtitle = "${Calc.fmt(total.toDouble() / days)} daily average · ${Calc.fmt(total)} total",
-                    expanded = expandedKey == "year:$from",
-                    onClick = { expandedKey = if (expandedKey == "year:$from") null else "year:$from" },
+                    expanded = isOpen(expandedKey, "year:$from"),
+                    onClick = { expandedKey = if (isOpen(expandedKey, "year:$from")) null else "year:$from" },
                 ) {
-                    MonthBreakdown(from, to, items, data, vm, expandedKey, { expandedKey = it },
+                    MonthBreakdown(from, to, items, data, vm, "year:$from", expandedKey, { expandedKey = it },
                         onEdit = { editing = it; showEditor = true }, onDelete = { deleteTarget = it })
                 }
             }
@@ -291,14 +291,14 @@ private fun SessionRows(
 @Composable
 private fun DayBreakdown(
     from: LocalDate, to: LocalDate, items: List<Session>, data: AppData, vm: AppViewModel,
-    expanded: String?, setExpanded: (String) -> Unit, onEdit: (Session) -> Unit, onDelete: (Session) -> Unit,
+    parentKey: String, expanded: String?, setExpanded: (String) -> Unit, onEdit: (Session) -> Unit, onDelete: (Session) -> Unit,
 ) {
     var d = from
     while (d.isBefore(to)) {
         val dayItems = items.filter { Calc.day(it.start, vm.zone) == d }
-        val key = "nested-day:$d"
+        val key = "$parentKey/day:$d"
         if (dayItems.isNotEmpty()) PeriodCard(dateLabel(d), "${Calc.fmt(dayItems.sumOf { it.minutes })} · ${dayItems.size} sessions",
-            expanded == key, { setExpanded(if (expanded == key) "" else key) }) {
+            isOpen(expanded, key), { setExpanded(if (isOpen(expanded, key)) parentKey else key) }) {
             SessionRows(dayItems, data, vm, onEdit, onDelete)
         } else {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
@@ -312,7 +312,7 @@ private fun DayBreakdown(
 @Composable
 private fun WeekBreakdown(
     from: LocalDate, to: LocalDate, items: List<Session>, data: AppData, vm: AppViewModel,
-    expanded: String?, setExpanded: (String) -> Unit, onEdit: (Session) -> Unit, onDelete: (Session) -> Unit,
+    parentKey: String, expanded: String?, setExpanded: (String) -> Unit, onEdit: (Session) -> Unit, onDelete: (Session) -> Unit,
 ) {
     var week = from.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     while (week.isBefore(to)) {
@@ -320,11 +320,11 @@ private fun WeekBreakdown(
         val weekItems = items.filter { val d = Calc.day(it.start, vm.zone); !d.isBefore(week) && d.isBefore(end) }
         val total = periodTotal(weekItems, week, end, vm.zone)
         val days = ChronoUnit.DAYS.between(week, end).coerceAtLeast(1)
-        val key = "nested-week:$week"
+        val key = "$parentKey/week:$week"
         PeriodCard("${Calc.short(week)} – ${Calc.short(end.minusDays(1))}",
             "${Calc.fmt(total.toDouble() / days)} daily average · ${Calc.fmt(total)}",
-            expanded == key, { setExpanded(if (expanded == key) "" else key) }) {
-            DayBreakdown(week, end, weekItems, data, vm, expanded, setExpanded, onEdit, onDelete)
+            isOpen(expanded, key), { setExpanded(if (isOpen(expanded, key)) parentKey else key) }) {
+            DayBreakdown(week, end, weekItems, data, vm, key, expanded, setExpanded, onEdit, onDelete)
         }
         week = end
     }
@@ -333,7 +333,7 @@ private fun WeekBreakdown(
 @Composable
 private fun MonthBreakdown(
     from: LocalDate, to: LocalDate, items: List<Session>, data: AppData, vm: AppViewModel,
-    expanded: String?, setExpanded: (String) -> Unit, onEdit: (Session) -> Unit, onDelete: (Session) -> Unit,
+    parentKey: String, expanded: String?, setExpanded: (String) -> Unit, onEdit: (Session) -> Unit, onDelete: (Session) -> Unit,
 ) {
     var month = from.withDayOfMonth(1)
     while (month.isBefore(to)) {
@@ -341,11 +341,11 @@ private fun MonthBreakdown(
         val monthItems = items.filter { val d = Calc.day(it.start, vm.zone); !d.isBefore(month) && d.isBefore(end) }
         val total = periodTotal(monthItems, month, end, vm.zone)
         val days = ChronoUnit.DAYS.between(month, end).coerceAtLeast(1)
-        val key = "nested-month:$month"
+        val key = "$parentKey/month:$month"
         PeriodCard("${month.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${month.year}",
             "${Calc.fmt(total.toDouble() / days)} daily average · ${Calc.fmt(total)}",
-            expanded == key, { setExpanded(if (expanded == key) "" else key) }) {
-            WeekBreakdown(month, end, monthItems, data, vm, expanded, setExpanded, onEdit, onDelete)
+            isOpen(expanded, key), { setExpanded(if (isOpen(expanded, key)) parentKey else key) }) {
+            WeekBreakdown(month, end, monthItems, data, vm, key, expanded, setExpanded, onEdit, onDelete)
         }
         month = end
     }
@@ -428,6 +428,8 @@ private fun SessionEditorDialog(
         dismissButton = { TextButton(onClick = onDismiss) { T("Cancel") } },
     )
 }
+
+private fun isOpen(current: String?, key: String): Boolean = current == key || current?.startsWith("$key/") == true
 
 private fun periodTotal(items: List<Session>, from: LocalDate, to: LocalDate, zone: ZoneId): Int =
     items.sumOf { Calc.minutesIn(it, from, to, zone) }
