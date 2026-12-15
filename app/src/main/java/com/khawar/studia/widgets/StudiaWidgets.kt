@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.os.SystemClock
+import android.graphics.Color
+import com.khawar.studia.data.ThemeMode
 import android.widget.RemoteViews
 import com.khawar.studia.MainActivity
 import com.khawar.studia.R
@@ -62,6 +64,19 @@ object WidgetRenderer {
 
     private fun views(context: Context, data: AppData, kind: WidgetKind): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_studia)
+        val dark = when (data.settings.theme) {
+            ThemeMode.DARK -> true
+            ThemeMode.LIGHT -> false
+            ThemeMode.SYSTEM -> (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        views.setInt(R.id.widget_root, "setBackgroundResource", if (dark) R.drawable.widget_background_dark else R.drawable.widget_background_light)
+        val text = if (dark) Color.rgb(240, 236, 231) else Color.rgb(54, 50, 47)
+        val muted = if (dark) Color.rgb(150, 143, 137) else Color.rgb(97, 91, 86)
+        val accent = if (dark) Color.rgb(240, 106, 62) else Color.rgb(228, 83, 42)
+        listOf(R.id.widget_title, R.id.widget_primary).forEach { views.setTextColor(it, text) }
+        listOf(R.id.widget_date, R.id.widget_secondary, R.id.widget_detail).forEach { views.setTextColor(it, muted) }
+        views.setTextColor(R.id.widget_action, accent)
+        views.setInt(R.id.widget_action, "setBackgroundResource", if (dark) R.drawable.widget_action_dark else R.drawable.widget_action_light)
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val byDay = Calc.byDay(data.sessions, zone)
@@ -92,6 +107,7 @@ object WidgetRenderer {
                 views.setTextViewText(R.id.widget_primary, formatMinutes(todayMinutes))
                 views.setTextViewText(R.id.widget_secondary, "${todaySessions.size} sessions · Goal ${formatMinutes(data.settings.goalMinutes)}")
                 views.setTextViewText(R.id.widget_detail, "${formatMinutes(weekMinutes)} studied this week")
+                views.setProgressBar(R.id.widget_progress, 100, (todayMinutes * 100 / data.settings.goalMinutes.coerceAtLeast(1)).coerceIn(0, 100), false)
                 views.setTextViewText(R.id.widget_action, "OPEN TODAY")
             }
             WidgetKind.WEEKLY -> {
@@ -99,6 +115,7 @@ object WidgetRenderer {
                 val days = today.dayOfWeek.value.coerceAtLeast(1)
                 views.setTextViewText(R.id.widget_secondary, "${formatMinutes(weekMinutes / days)} daily average")
                 views.setTextViewText(R.id.widget_detail, "Mon–Sun · ${weekSessions.size} sessions")
+                views.setProgressBar(R.id.widget_progress, 100, (weekMinutes * 100 / (data.settings.goalMinutes.coerceAtLeast(1) * 7)).coerceIn(0, 100), false)
                 views.setTextViewText(R.id.widget_action, "OPEN ANALYTICS")
             }
             WidgetKind.FOCUS -> {
@@ -116,6 +133,7 @@ object WidgetRenderer {
                 }
                 views.setTextViewText(R.id.widget_secondary, if (run == null) "No active session" else listOfNotNull(currentSubject?.name, data.topic(run.topicId)?.second?.title).joinToString(" · "))
                 views.setTextViewText(R.id.widget_detail, "Today · ${formatMinutes(todayMinutes)} studied")
+                views.setProgressBar(R.id.widget_progress, 100, (todayMinutes * 100 / data.settings.goalMinutes.coerceAtLeast(1)).coerceIn(0, 100), false)
                 views.setTextViewText(R.id.widget_action, if (run == null) "OPEN STUDIA" else "VIEW SESSION")
             }
             WidgetKind.SUBJECTS -> {
@@ -126,12 +144,14 @@ object WidgetRenderer {
                 views.setTextViewText(R.id.widget_primary, "${data.subjects.size} subjects")
                 views.setTextViewText(R.id.widget_secondary, lines.ifBlank { "Add your first subject in Studia" })
                 views.setTextViewText(R.id.widget_detail, "Tap to explore subject analytics")
+                views.setProgressBar(R.id.widget_progress, 100, 0, false)
                 views.setTextViewText(R.id.widget_action, "OPEN SUBJECTS")
             }
             WidgetKind.TODAY -> {
                 views.setTextViewText(R.id.widget_primary, "${formatMinutes(todayMinutes)} studied")
                 views.setTextViewText(R.id.widget_secondary, if (todayItems.isEmpty()) "No open tasks or chapters" else "${openTasks.size} custom tasks · ${openTopics.size} open chapters")
                 views.setTextViewText(R.id.widget_detail, "Goal ${formatMinutes(data.settings.goalMinutes)} · Tap below to open Studia")
+                views.setProgressBar(R.id.widget_progress, 100, (todayMinutes * 100 / data.settings.goalMinutes.coerceAtLeast(1)).coerceIn(0, 100), false)
                 views.setTextViewText(R.id.widget_action, "OPEN TASKS")
             }
         }
