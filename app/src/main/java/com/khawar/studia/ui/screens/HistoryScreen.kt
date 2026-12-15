@@ -112,6 +112,19 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             }
         }
 
+        val picked = calendarDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        if (picked != null) {
+            val pickedItems = sessions.filter { Calc.day(it.start, vm.zone) == picked }
+            Panel(gap = 6.dp) {
+                Lbl("Selected date")
+                T(dateLabel(picked), 15.sp, FontWeight.Bold)
+                Muted("${Calc.fmt(pickedItems.sumOf { it.minutes })} · ${pickedItems.size} sessions")
+                if (pickedItems.isNotEmpty()) SessionRows(pickedItems, data, vm,
+                    onEdit = { editing = it; showEditor = true }, onDelete = { deleteTarget = it })
+                else Muted("No sessions recorded on this date.")
+            }
+        }
+
         if (sessions.isEmpty()) {
             Panel { Muted("Your study sessions will appear here. You can also add a past session with +.") }
         }
@@ -195,18 +208,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             }
         }
 
-        val picked = calendarDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        if (picked != null) {
-            val pickedItems = sessions.filter { Calc.day(it.start, vm.zone) == picked }
-            Panel(gap = 6.dp) {
-                Lbl("Selected date")
-                T(dateLabel(picked), 15.sp, FontWeight.Bold)
-                Muted("${Calc.fmt(pickedItems.sumOf { it.minutes })} · ${pickedItems.size} sessions")
-                if (pickedItems.isNotEmpty()) SessionRows(pickedItems, data, vm,
-                    onEdit = { editing = it; showEditor = true }, onDelete = { deleteTarget = it })
-                else Muted("No sessions recorded on this date.")
-            }
-        }
+
     }
 
     if (showCalendar) {
@@ -274,7 +276,7 @@ private fun SessionRows(
         val subject = data.subject(session.subjectId)?.name ?: "Deleted subject"
         val chapter = data.topic(session.topicId)?.second?.title
         val start = Instant.ofEpochMilli(session.start).atZone(vm.zone).toLocalTime()
-        val endMillis = session.start + session.minutes * 60_000L
+        val endMillis = session.intervals.lastOrNull()?.end ?: session.start + session.minutes * 60_000L
         val end = Instant.ofEpochMilli(endMillis).atZone(vm.zone).toLocalTime()
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -359,7 +361,7 @@ private fun SessionEditorDialog(
     val now = LocalDateTime.now(zone)
     val startDt = initial?.let { Instant.ofEpochMilli(it.start).atZone(zone).toLocalDateTime() } ?: now.minusHours(1)
     val endDt = initial?.let {
-        Instant.ofEpochMilli(it.start + it.minutes * 60_000L).atZone(zone).toLocalDateTime()
+        Instant.ofEpochMilli(it.intervals.lastOrNull()?.end ?: it.start + it.minutes * 60_000L).atZone(zone).toLocalDateTime()
     } ?: now
     var subjectId by remember(initial?.id) { mutableStateOf(initial?.subjectId ?: data.subjects.firstOrNull()?.id.orEmpty()) }
     var topicId by remember(initial?.id) { mutableStateOf(initial?.topicId) }
@@ -403,7 +405,7 @@ private fun SessionEditorDialog(
                     OutlinedTextField(startTime, { startTime = it }, modifier = Modifier.weight(1f), label = { T("Start · HH:mm") }, singleLine = true)
                     OutlinedTextField(endTime, { endTime = it }, modifier = Modifier.weight(1f), label = { T("End · HH:mm") }, singleLine = true)
                 }
-                Muted("If the end time is earlier than the start, it is treated as the next day.", size = 10.5.sp)
+                Muted(if ((initial?.intervals?.size ?: 0) > 1) "Existing pause gaps are preserved; changing the end adjusts the final active segment." else "If the end time is earlier than the start, it is treated as the next day.", size = 10.5.sp)
                 error?.let { T(it, 11.sp, FontWeight.SemiBold, S.c.accent) }
             }
         },
