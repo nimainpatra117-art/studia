@@ -24,8 +24,6 @@ object DataFile {
     fun read(text: String): Result {
         val obj = runCatching { json.parseToJsonElement(text) }.getOrNull() as? JsonObject
             ?: return Result.Bad("That file isn’t a Studia save file.")
-        // New files carry "app": "studia". Files saved before that tag existed are
-        // recognised by having all three top-level sections.
         val tagged = runCatching { obj["app"]?.jsonPrimitive?.contentOrNull }.getOrNull() == APP_ID
         val legacy = "subjects" in obj && "sessions" in obj && "settings" in obj
         if (!tagged && !legacy) return Result.Bad("That file isn’t a Studia save file.")
@@ -35,12 +33,18 @@ object DataFile {
         return Result.Ok(data)
     }
 
-    /** A user-facing reason the data can't be used, or null when it's fine. */
     fun validate(d: AppData): String? {
         val subjectIds = d.subjects.map { it.id }
         val topicIds = d.subjects.flatMap { s -> s.topics.map { it.id } }
+        val taskIds = d.customTasks.map { it.id }
         if (subjectIds.size != subjectIds.toSet().size || topicIds.size != topicIds.toSet().size)
             return "That file has duplicate subjects or topics."
+        if (taskIds.size != taskIds.toSet().size) return "That file has duplicate custom tasks."
+        for (task in d.customTasks) {
+            if (task.title.isBlank() || task.trackedMillis < 0 || task.created <= 0 ||
+                (task.timerStartedAt != null && task.timerStartedAt < task.created))
+                return "That file has an invalid custom task."
+        }
         for (s in d.subjects) {
             if (s.name.isBlank()) return "That file has a subject without a name."
             if (s.exam != null && runCatching { LocalDate.parse(s.exam) }.isFailure)
@@ -57,12 +61,12 @@ object DataFile {
                 return "That file has study sessions for a topic that doesn’t exist."
         }
         d.run?.let { r ->
-            if (r.subjectId !in subjects || r.minutes !in 1..MAX_SESSION_MINUTES || r.extra < 0)
+            if (r.subjectId !in subjects || (!r.stopwatch && r.minutes !in 1..MAX_SESSION_MINUTES) ||
+                (r.stopwatch && r.minutes != 0) || r.extra < 0)
                 return "That file has a broken running session."
         }
         return null
     }
 
-    /** Longest believable single session: the dial goes to 4 h, plus extensions, with headroom. */
     const val MAX_SESSION_MINUTES = 24 * 60
 }
