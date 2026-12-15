@@ -9,11 +9,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,6 +33,13 @@ import com.khawar.studia.ui.theme.S
 fun CustomTasksPanel(vm: AppViewModel, data: AppData) {
     var draft by remember { mutableStateOf("") }
     val tasks = data.customTasks.sortedWith(compareBy({ it.completed }, { -it.created }))
+    var clockNow by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(tasks.any { it.timerStartedAt != null }) {
+        while (tasks.any { it.timerStartedAt != null }) {
+            delay(1000L)
+            clockNow = System.currentTimeMillis()
+        }
+    }
     Panel(gap = 10.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -61,7 +70,7 @@ fun CustomTasksPanel(vm: AppViewModel, data: AppData) {
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     T(task.title, 14.sp, FontWeight.SemiBold, maxLines = 2)
-                    val elapsed = task.elapsedMillis()
+                    val elapsed = task.elapsedMillis(clockNow)
                     Muted(if (elapsed > 0L) "Tracked ${formatTaskTime(elapsed)}" else "No time tracked", size = 11.sp)
                 }
                 if (!task.completed) {
