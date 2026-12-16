@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.khawar.studia.data.AppData
 import com.khawar.studia.data.Calc
 import com.khawar.studia.data.CustomTask
+import com.khawar.studia.data.DataFile
 import com.khawar.studia.data.DocumentRemote
 import com.khawar.studia.data.RunState
 import com.khawar.studia.data.Sample
@@ -312,7 +313,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val planned = r.minutes + r.extra
         val actualMillis = r.elapsedMillis(System.currentTimeMillis())
         val minutes = when {
-            r.stopwatch -> (actualMillis / 60_000L).coerceAtMost((7L * 24 * 60)).toInt()
+            r.stopwatch -> (actualMillis / 60_000L).coerceAtMost(DataFile.MAX_SESSION_MINUTES.toLong()).toInt()
             timeUp -> planned
             else -> Calc.loggedMinutes(actualMillis, planned)
         }
