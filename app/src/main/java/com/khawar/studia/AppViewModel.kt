@@ -80,7 +80,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         // Leftovers from the removed Google Drive option
-        prefs.edit().remove("driveFile").remove("driveLocation").remove("driveEmail").apply()
+        prefs.edit().remove("driveFile").remove("driveLocation").remove("driveEmail")
+            .putBoolean("soundEnabled", store.value.settings.sound).apply()
         store.value.run?.let { notifyRun(it) }
         val saved = prefs.getString("uri", null)?.let(Uri::parse)
         if (saved != null && app.contentResolver.persistedUriPermissions.any { it.uri == saved }) {
@@ -131,6 +132,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Keep the alarm and ongoing notification consistent with whichever device's run was pulled. */
     private fun refreshRunNotification() {
+        prefs.edit().putBoolean("soundEnabled", store.value.settings.sound).apply()
         val run = store.value.run
         if (run == null) runCatching { SessionNotifier.stop(getApplication()) }
         else notifyRun(run)
@@ -310,7 +312,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val planned = r.minutes + r.extra
         val actualMillis = r.elapsedMillis(System.currentTimeMillis())
         val minutes = when {
-            r.stopwatch -> (actualMillis / 60_000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            r.stopwatch -> (actualMillis / 60_000L).coerceAtMost((7L * 24 * 60)).toInt()
             timeUp -> planned
             else -> Calc.loggedMinutes(actualMillis, planned)
         }
@@ -337,7 +339,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         runCatching {
             SessionNotifier.stop(getApplication())
-            if (id != null) SessionNotifier.playCompletionSound(getApplication())
+            if (id != null) SessionNotifier.playCompletionSound(getApplication(), r.start, data.settings.sound)
         }
         if (id == null) { message = "Under a minute, so nothing was logged"; sheet = null; return }
         sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp && !r.stopwatch)
@@ -534,7 +536,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- settings ----------
 
-    fun updateSettings(f: (Settings) -> Settings) = store.update { it.copy(settings = f(it.settings)) }
+    fun updateSettings(f: (Settings) -> Settings) {
+        val updated = f(data.settings)
+        prefs.edit().putBoolean("soundEnabled", updated.sound).apply()
+        store.update { it.copy(settings = updated) }
+    }
 
     fun setDefaultLength(min: Int) {
         val v = min.coerceIn(5, 240)
