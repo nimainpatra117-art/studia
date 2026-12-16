@@ -21,8 +21,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         lifecycleScope.launch {
-            vm.store.state.debounce(750).collect {
-                WidgetRenderer.refreshAll(this@MainActivity)
+            vm.store.state.debounce(250).collect { data ->
+                WidgetRenderer.refreshAll(this@MainActivity, data)
             }
         }
         setContent {
