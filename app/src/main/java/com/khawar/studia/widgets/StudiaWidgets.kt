@@ -38,6 +38,18 @@ class TodayWidgetProvider : StudiaWidgetProvider(WidgetKind.TODAY)
 
 object WidgetRenderer {
     fun refreshAll(context: Context) {
+        val data = runCatching {
+            val file = File(context.filesDir, "studia.json")
+            if (!file.exists()) AppData() else when (val result = DataFile.read(file.readText())) {
+                is DataFile.Result.Ok -> result.data
+                is DataFile.Result.Bad -> AppData()
+            }
+        }.getOrDefault(AppData())
+        refreshAll(context, data)
+    }
+
+    /** Render from the live Store snapshot so widget updates never race the disk-save debounce. */
+    fun refreshAll(context: Context, data: AppData) {
         val manager = AppWidgetManager.getInstance(context)
         listOf(
             DailyWidgetProvider::class.java to WidgetKind.DAILY,
@@ -47,7 +59,7 @@ object WidgetRenderer {
             TodayWidgetProvider::class.java to WidgetKind.TODAY,
         ).forEach { (klass, kind) ->
             val ids = manager.getAppWidgetIds(ComponentName(context, klass))
-            if (ids.isNotEmpty()) update(context, manager, ids, kind)
+            if (ids.isNotEmpty()) update(context, manager, ids, kind, data)
         }
     }
 
@@ -59,6 +71,10 @@ object WidgetRenderer {
                 is DataFile.Result.Bad -> AppData()
             }
         }.getOrDefault(AppData())
+        update(context, manager, ids, kind, data)
+    }
+
+    private fun update(context: Context, manager: AppWidgetManager, ids: IntArray, kind: WidgetKind, data: AppData) {
         ids.forEach { id -> manager.updateAppWidget(id, views(context, data, kind)) }
     }
 
