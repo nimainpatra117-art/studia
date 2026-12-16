@@ -56,6 +56,15 @@ object DataFile {
         for (x in d.sessions) {
             if (x.minutes !in 1..MAX_SESSION_MINUTES || x.start <= 0)
                 return "That file has a study session with an impossible length or time."
+            if (x.intervals.isNotEmpty()) {
+                if (x.intervals.any { it.start <= 0 || it.end <= it.start } ||
+                    x.intervals.zipWithNext().any { (first, next) -> next.start < first.end })
+                    return "That file has invalid or overlapping study intervals."
+                val recordedMillis = x.intervals.sumOf { it.end - it.start }
+                val expectedMillis = x.minutes * 60_000L
+                if (kotlin.math.abs(recordedMillis - expectedMillis) >= 60_000L)
+                    return "That file has study intervals that do not match the recorded duration."
+            }
             if (x.subjectId !in subjects) return "That file has study sessions for a subject that doesn’t exist."
             if (x.topicId != null && x.topicId !in topicsBySubject.getValue(x.subjectId))
                 return "That file has study sessions for a topic that doesn’t exist."
@@ -68,5 +77,5 @@ object DataFile {
         return null
     }
 
-    const val MAX_SESSION_MINUTES = 24 * 60
+    const val MAX_SESSION_MINUTES = 7 * 24 * 60
 }
