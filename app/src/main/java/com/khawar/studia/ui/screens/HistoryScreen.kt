@@ -345,14 +345,15 @@ private fun WeekBreakdown(
     var week = from.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     while (week.isBefore(to)) {
         val end = minOf(week.plusWeeks(1), to)
-        val weekItems = items.filter { Calc.minutesIn(it, week, end, vm.zone) > 0 }
-        val total = periodTotal(weekItems, week, end, vm.zone)
-        val days = ChronoUnit.DAYS.between(week, end).coerceAtLeast(1)
+        val clippedFrom = maxOf(week, from)
+        val weekItems = items.filter { Calc.minutesIn(it, clippedFrom, end, vm.zone) > 0 }
+        val total = periodTotal(weekItems, clippedFrom, end, vm.zone)
+        val days = ChronoUnit.DAYS.between(clippedFrom, end).coerceAtLeast(1)
         val key = "$parentKey/week:$week"
         PeriodCard("${Calc.short(week)} – ${Calc.short(end.minusDays(1))}",
             "${Calc.fmt(total.toDouble() / days)} daily average · ${Calc.fmt(total)}",
             isOpen(expanded, key), { setExpanded(if (isOpen(expanded, key)) parentKey else key) }) {
-            DayBreakdown(week, end, weekItems, data, vm, key, expanded, setExpanded, onEdit, onDelete)
+            DayBreakdown(clippedFrom, end, weekItems, data, vm, key, expanded, setExpanded, onEdit, onDelete)
         }
         week = end
     }
@@ -366,14 +367,15 @@ private fun MonthBreakdown(
     var month = from.withDayOfMonth(1)
     while (month.isBefore(to)) {
         val end = minOf(month.plusMonths(1), to)
-        val monthItems = items.filter { Calc.minutesIn(it, month, end, vm.zone) > 0 }
-        val total = periodTotal(monthItems, month, end, vm.zone)
-        val days = ChronoUnit.DAYS.between(month, end).coerceAtLeast(1)
+        val clippedFrom = maxOf(month, from)
+        val monthItems = items.filter { Calc.minutesIn(it, clippedFrom, end, vm.zone) > 0 }
+        val total = periodTotal(monthItems, clippedFrom, end, vm.zone)
+        val days = ChronoUnit.DAYS.between(clippedFrom, end).coerceAtLeast(1)
         val key = "$parentKey/month:$month"
         PeriodCard("${month.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${month.year}",
             "${Calc.fmt(total.toDouble() / days)} daily average · ${Calc.fmt(total)}",
             isOpen(expanded, key), { setExpanded(if (isOpen(expanded, key)) parentKey else key) }) {
-            WeekBreakdown(month, end, monthItems, data, vm, key, expanded, setExpanded, onEdit, onDelete)
+            WeekBreakdown(clippedFrom, end, monthItems, data, vm, key, expanded, setExpanded, onEdit, onDelete)
         }
         month = end
     }
