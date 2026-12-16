@@ -82,7 +82,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
         var day = dailyFrom
         while (day.isBefore(recentFrom)) {
             val end = day.plusDays(1)
-            val matching = sessions.filter { Calc.minutesIn(it, day, end, vm.zone) > 0 }
+            val matching = sessions.filter { Calc.overlaps(it, day, end, vm.zone) > 0 }
             if (matching.isNotEmpty()) put(day, matching)
             day = end
         }
@@ -93,7 +93,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             val end = week.plusWeeks(1)
             val clippedFrom = maxOf(week, weeklyFrom)
             val clippedTo = minOf(end, dailyFrom)
-            val matching = sessions.filter { Calc.minutesIn(it, clippedFrom, clippedTo, vm.zone) > 0 }
+            val matching = sessions.filter { Calc.overlaps(it, clippedFrom, clippedTo, vm.zone) > 0 }
             if (matching.isNotEmpty()) put(week, matching)
             week = end
         }
@@ -104,7 +104,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             val end = month.plusMonths(1)
             val clippedFrom = maxOf(month, monthlyFrom)
             val clippedTo = minOf(end, weeklyFrom)
-            val matching = sessions.filter { Calc.minutesIn(it, clippedFrom, clippedTo, vm.zone) > 0 }
+            val matching = sessions.filter { Calc.overlaps(it, clippedFrom, clippedTo, vm.zone) > 0 }
             if (matching.isNotEmpty()) put(month, matching)
             month = end
         }
@@ -114,7 +114,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             ?: monthlyFrom.withDayOfYear(1)
         while (year.isBefore(monthlyFrom)) {
             val end = minOf(year.plusYears(1), monthlyFrom)
-            val matching = sessions.filter { Calc.minutesIn(it, year, end, vm.zone) > 0 }
+            val matching = sessions.filter { Calc.overlaps(it, year, end, vm.zone) > 0 }
             if (matching.isNotEmpty()) put(year, matching)
             year = year.plusYears(1)
         }
@@ -140,7 +140,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
 
         val picked = calendarDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         if (picked != null) {
-            val pickedItems = sessions.filter { Calc.minutesIn(it, picked, picked.plusDays(1), vm.zone) > 0 }
+            val pickedItems = sessions.filter { Calc.overlaps(it, picked, picked.plusDays(1), vm.zone) > 0 }
             Panel(gap = 6.dp) {
                 Lbl("Selected date")
                 T(dateLabel(picked), 15.sp, FontWeight.Bold)
@@ -323,7 +323,7 @@ private fun DayBreakdown(
 ) {
     var d = from
     while (d.isBefore(to)) {
-        val dayItems = items.filter { Calc.minutesIn(it, d, d.plusDays(1), vm.zone) > 0 }
+        val dayItems = items.filter { Calc.overlaps(it, d, d.plusDays(1), vm.zone) > 0 }
         val key = "$parentKey/day:$d"
         if (dayItems.isNotEmpty()) PeriodCard(dateLabel(d), "${Calc.fmt(periodTotal(dayItems, d, d.plusDays(1), vm.zone))} · ${dayItems.size} sessions",
             isOpen(expanded, key), { setExpanded(if (isOpen(expanded, key)) parentKey else key) }) {
@@ -346,7 +346,7 @@ private fun WeekBreakdown(
     while (week.isBefore(to)) {
         val end = minOf(week.plusWeeks(1), to)
         val clippedFrom = maxOf(week, from)
-        val weekItems = items.filter { Calc.minutesIn(it, clippedFrom, end, vm.zone) > 0 }
+        val weekItems = items.filter { Calc.overlaps(it, clippedFrom, end, vm.zone) > 0 }
         val total = periodTotal(weekItems, clippedFrom, end, vm.zone)
         val days = ChronoUnit.DAYS.between(clippedFrom, end).coerceAtLeast(1)
         val key = "$parentKey/week:$week"
@@ -368,7 +368,7 @@ private fun MonthBreakdown(
     while (month.isBefore(to)) {
         val end = minOf(month.plusMonths(1), to)
         val clippedFrom = maxOf(month, from)
-        val monthItems = items.filter { Calc.minutesIn(it, clippedFrom, end, vm.zone) > 0 }
+        val monthItems = items.filter { Calc.overlaps(it, clippedFrom, end, vm.zone) > 0 }
         val total = periodTotal(monthItems, clippedFrom, end, vm.zone)
         val days = ChronoUnit.DAYS.between(clippedFrom, end).coerceAtLeast(1)
         val key = "$parentKey/month:$month"
@@ -462,7 +462,7 @@ private fun SessionEditorDialog(
 private fun isOpen(current: String?, key: String): Boolean = current == key || current?.startsWith("$key/") == true
 
 private fun periodTotal(items: List<Session>, from: LocalDate, to: LocalDate, zone: ZoneId): Int =
-    items.sumOf { Calc.minutesIn(it, from, to, zone) }
+    Calc.minutesIn(items, from, to, zone)
 
 private fun dateLabel(date: LocalDate): String =
     "${date.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }}, ${date.dayOfMonth} ${date.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${date.year}"
