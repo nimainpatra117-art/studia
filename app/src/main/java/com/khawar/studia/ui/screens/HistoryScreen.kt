@@ -89,29 +89,34 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
     }.toSortedMap(compareByDescending { it })
     val weekly = buildMap<LocalDate, List<Session>> {
         var week = weeklyFrom.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        while (!week.isAfter(today)) {
+        while (week.isBefore(dailyFrom)) {
             val end = week.plusWeeks(1)
-            val matching = sessions.filter { Calc.minutesIn(it, week, end, vm.zone) > 0 }
+            val clippedFrom = maxOf(week, weeklyFrom)
+            val clippedTo = minOf(end, dailyFrom)
+            val matching = sessions.filter { Calc.minutesIn(it, clippedFrom, clippedTo, vm.zone) > 0 }
             if (matching.isNotEmpty()) put(week, matching)
             week = end
         }
     }.toSortedMap(compareByDescending { it })
     val monthly = buildMap<LocalDate, List<Session>> {
         var month = monthlyFrom.withDayOfMonth(1)
-        while (!month.isAfter(today)) {
+        while (month.isBefore(weeklyFrom)) {
             val end = month.plusMonths(1)
-            val matching = sessions.filter { Calc.minutesIn(it, month, end, vm.zone) > 0 }
+            val clippedFrom = maxOf(month, monthlyFrom)
+            val clippedTo = minOf(end, weeklyFrom)
+            val matching = sessions.filter { Calc.minutesIn(it, clippedFrom, clippedTo, vm.zone) > 0 }
             if (matching.isNotEmpty()) put(month, matching)
             month = end
         }
     }.toSortedMap(compareByDescending { it })
     val yearly = buildMap<LocalDate, List<Session>> {
-        var year = monthlyFrom.withDayOfYear(1)
-        while (!year.isAfter(today)) {
-            val end = year.plusYears(1)
+        var year = sessions.minOfOrNull { Calc.day(it.start, vm.zone) }?.withDayOfYear(1)
+            ?: monthlyFrom.withDayOfYear(1)
+        while (year.isBefore(monthlyFrom)) {
+            val end = minOf(year.plusYears(1), monthlyFrom)
             val matching = sessions.filter { Calc.minutesIn(it, year, end, vm.zone) > 0 }
             if (matching.isNotEmpty()) put(year, matching)
-            year = end
+            year = year.plusYears(1)
         }
     }.toSortedMap(compareByDescending { it })
 
@@ -180,14 +185,14 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             Lbl("Weekly averages · all 7 days")
             weekly.forEach { (from, items) ->
                 val to = from.plusWeeks(1)
-                val total = periodTotal(items, from, to, vm.zone)
+                val total = periodTotal(items, maxOf(from, weeklyFrom), minOf(to, dailyFrom), vm.zone)
                 PeriodCard(
                     title = "${Calc.short(from)} – ${Calc.short(to.minusDays(1))}",
                     subtitle = "${Calc.fmt(total / 7.0)} daily average · ${Calc.fmt(total)} total",
                     expanded = isOpen(expandedKey, "week:$from"),
                     onClick = { expandedKey = if (isOpen(expandedKey, "week:$from")) null else "week:$from" },
                 ) {
-                    DayBreakdown(from, to, items, data, vm, "week:$from", expandedKey, { expandedKey = it },
+                    DayBreakdown(maxOf(from, weeklyFrom), minOf(to, dailyFrom), items, data, vm, "week:$from", expandedKey, { expandedKey = it },
                         onEdit = { editing = it; showEditor = true }, onDelete = { deleteTarget = it })
                 }
             }
@@ -197,7 +202,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             Lbl("Monthly averages · all calendar days")
             monthly.forEach { (from, items) ->
                 val to = from.plusMonths(1)
-                val total = periodTotal(items, from, to, vm.zone)
+                val total = periodTotal(items, maxOf(from, monthlyFrom), minOf(to, weeklyFrom), vm.zone)
                 val days = from.lengthOfMonth()
                 PeriodCard(
                     title = "${from.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${from.year}",
@@ -205,7 +210,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
                     expanded = isOpen(expandedKey, "month:$from"),
                     onClick = { expandedKey = if (isOpen(expandedKey, "month:$from")) null else "month:$from" },
                 ) {
-                    WeekBreakdown(from, to, items, data, vm, "month:$from", expandedKey, { expandedKey = it },
+                    WeekBreakdown(maxOf(from, monthlyFrom), minOf(to, weeklyFrom), items, data, vm, "month:$from", expandedKey, { expandedKey = it },
                         onEdit = { editing = it; showEditor = true }, onDelete = { deleteTarget = it })
                 }
             }
@@ -215,7 +220,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             Lbl("Yearly averages · all calendar days")
             yearly.forEach { (from, items) ->
                 val to = from.plusYears(1)
-                val total = periodTotal(items, from, to, vm.zone)
+                val total = periodTotal(items, from, minOf(to, monthlyFrom), vm.zone)
                 val days = if (from.isLeapYear) 366 else 365
                 PeriodCard(
                     title = from.year.toString(),
@@ -223,7 +228,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
                     expanded = isOpen(expandedKey, "year:$from"),
                     onClick = { expandedKey = if (isOpen(expandedKey, "year:$from")) null else "year:$from" },
                 ) {
-                    MonthBreakdown(from, to, items, data, vm, "year:$from", expandedKey, { expandedKey = it },
+                    MonthBreakdown(from, minOf(to, monthlyFrom), items, data, vm, "year:$from", expandedKey, { expandedKey = it },
                         onEdit = { editing = it; showEditor = true }, onDelete = { deleteTarget = it })
                 }
             }
