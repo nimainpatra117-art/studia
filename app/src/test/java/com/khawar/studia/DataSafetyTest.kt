@@ -5,6 +5,7 @@ import com.khawar.studia.data.Calc
 import com.khawar.studia.data.DataFile
 import com.khawar.studia.data.Remote
 import com.khawar.studia.data.Session
+import com.khawar.studia.data.StudyInterval
 import com.khawar.studia.data.Status
 import com.khawar.studia.data.Store
 import com.khawar.studia.data.Subject
@@ -86,6 +87,30 @@ class DataSafetyTest {
         assertTrue(DataFile.read(encode(real().copy(sessions = listOf(Session("x", "s", null, at(today, 9), 0))))) is DataFile.Result.Bad)
         assertTrue(DataFile.read(encode(real().copy(sessions = listOf(Session("x", "nope", null, at(today, 9), 30))))) is DataFile.Result.Bad)
         assertTrue(DataFile.read(encode(real().copy(sessions = listOf(Session("x", "s", "gone", at(today, 9), 30))))) is DataFile.Result.Bad)
+    }
+
+    @Test fun validMultiDayStopwatchSessionIsAccepted() {
+        val start = at(today, 9)
+        val end = at(today.plusDays(3), 9)
+        val longSession = Session("long", "s", null, start, 3 * 24 * 60,
+            listOf(StudyInterval(start, end)))
+        assertTrue(DataFile.read(encode(real().copy(sessions = listOf(longSession)))) is DataFile.Result.Ok)
+    }
+
+    @Test fun overlappingStudyIntervalsAreRejected() {
+        val start = at(today, 9)
+        val invalid = Session("overlap", "s", null, start, 120, listOf(
+            StudyInterval(start, start + 60 * 60_000L),
+            StudyInterval(start + 30 * 60_000L, start + 90 * 60_000L),
+        ))
+        assertTrue(DataFile.read(encode(real().copy(sessions = listOf(invalid)))) is DataFile.Result.Bad)
+    }
+
+    @Test fun intervalDurationMismatchIsRejected() {
+        val start = at(today, 9)
+        val invalid = Session("mismatch", "s", null, start, 60,
+            listOf(StudyInterval(start, start + 62 * 60_000L)))
+        assertTrue(DataFile.read(encode(real().copy(sessions = listOf(invalid)))) is DataFile.Result.Bad)
     }
 
     @Test fun realDataAndOlderUntaggedFilesAreAccepted() {
