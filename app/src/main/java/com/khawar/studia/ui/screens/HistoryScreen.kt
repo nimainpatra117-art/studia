@@ -74,8 +74,9 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
     val weeklyFrom = today.minusDays(119)
     val monthlyFrom = today.minusDays(729)
 
-    val recent = sessions.filter { !Calc.day(it.start, vm.zone).isBefore(recentFrom) }
-        .groupBy { Calc.day(it.start, vm.zone) }.toSortedMap(compareByDescending { it })
+    val recent = sessions.filter { Calc.overlaps(it, recentFrom, today.plusDays(1), vm.zone) }
+        .groupBy { maxOf(Calc.day(it.start, vm.zone), recentFrom) }
+        .toSortedMap(compareByDescending { it })
     // Allocate sessions to each calendar period by their recorded active intervals,
     // not by the session's start date. This keeps midnight/week/month/year totals accurate.
     val daily = buildMap<LocalDate, List<Session>> {
