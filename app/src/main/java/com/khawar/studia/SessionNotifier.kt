@@ -17,6 +17,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import com.khawar.studia.data.RunState
+import com.khawar.studia.data.DataFile
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -54,9 +56,9 @@ object SessionNotifier {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun alarmIntent(ctx: Context, what: String = "", minutes: Int = 0) = PendingIntent.getBroadcast(
+    private fun alarmIntent(ctx: Context, what: String = "", minutes: Int = 0, runStart: Long = 0L) = PendingIntent.getBroadcast(
         ctx, 0,
-        Intent(ctx, SessionAlarmReceiver::class.java).putExtra("what", what).putExtra("minutes", minutes),
+        Intent(ctx, SessionAlarmReceiver::class.java).putExtra("what", what).putExtra("minutes", minutes).putExtra("runStart", runStart),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -82,7 +84,7 @@ object SessionNotifier {
         }
         val am = ctx.getSystemService(AlarmManager::class.java)
         if (!run.stopwatch) {
-            val pi = alarmIntent(ctx, what, run.minutes + run.extra)
+            val pi = alarmIntent(ctx, what, run.minutes + run.extra, run.start)
             if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, run.endsAt, pi)
             else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, run.endsAt, pi)
         } else {
@@ -115,10 +117,24 @@ object SessionNotifier {
     }
 
     /** Soft, synthesized two-note chime on the notification stream. */
-    fun playMilestoneSound(ctx: Context) = playChime(ctx, completion = false)
+    fun playMilestoneSound(ctx: Context, enabled: Boolean = soundEnabled(ctx)) = if (enabled) playChime(ctx, completion = false) else Unit
 
     /** A slightly longer three-note version marks the end of a session. */
-    fun playCompletionSound(ctx: Context) = playChime(ctx, completion = true)
+    fun playCompletionSound(ctx: Context, runStart: Long, enabled: Boolean = soundEnabled(ctx)) {
+        if (!enabled) return
+        val prefs = ctx.getSharedPreferences("storage", Context.MODE_PRIVATE)
+        if (prefs.getLong("completionSoundRunStart", 0L) == runStart) return
+        prefs.edit().putLong("completionSoundRunStart", runStart).apply()
+        playChime(ctx, completion = true)
+    }
+
+    private fun soundEnabled(ctx: Context): Boolean =
+        ctx.getSharedPreferences("storage", Context.MODE_PRIVATE).getBoolean("soundEnabled", false)
+
+    private fun currentRun(ctx: Context): RunState? = runCatching {
+        val file = File(ctx.filesDir, "studia.json")
+        if (!file.exists()) null else (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data?.run
+    }.getOrNull()
 
     private fun playChime(ctx: Context, completion: Boolean) {
         val audio = ctx.getSystemService(AudioManager::class.java)
@@ -179,24 +195,26 @@ object SessionNotifier {
     }
 
     fun milestone(ctx: Context) {
+        val run = currentRun(ctx) ?: return
+        if (run.pausedAt != null) return
         playMilestoneSound(ctx)
-        val am = ctx.getSystemService(AlarmManager::class.java)
-        val pi = milestoneIntent(ctx)
-        val next = System.currentTimeMillis() + 3_600_000L
-        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
-        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
+        // Recompute from accumulated active time so a delayed alarm does not shift
+        // every subsequent hourly milestone.
+        scheduleMilestone(ctx, run)
     }
 
-    fun timeUp(ctx: Context, what: String, minutes: Int) {
+    fun timeUp(ctx: Context, what: String, minutes: Int, runStart: Long) {
+        val run = currentRun(ctx)
+        if (run == null || run.start != runStart || run.pausedAt != null || run.stopwatch) return
         ctx.getSystemService(NotificationManager::class.java).cancel(ID_RUNNING)
         ctx.getSystemService(AlarmManager::class.java).cancel(milestoneIntent(ctx))
-        if (!appVisible) playCompletionSound(ctx)
+        if (!appVisible) playCompletionSound(ctx, runStart)
     }
 }
 
 class SessionAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == "com.khawar.studia.STUDY_MILESTONE") SessionNotifier.milestone(context)
-        else SessionNotifier.timeUp(context, intent.getStringExtra("what") ?: "your subject", intent.getIntExtra("minutes", 0))
+        else SessionNotifier.timeUp(context, intent.getStringExtra("what") ?: "your subject", intent.getIntExtra("minutes", 0), intent.getLongExtra("runStart", 0L))
     }
 }
