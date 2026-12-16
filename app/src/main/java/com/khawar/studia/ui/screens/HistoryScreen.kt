@@ -76,23 +76,44 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
 
     val recent = sessions.filter { !Calc.day(it.start, vm.zone).isBefore(recentFrom) }
         .groupBy { Calc.day(it.start, vm.zone) }.toSortedMap(compareByDescending { it })
-    val daily = sessions.filter {
-        val d = Calc.day(it.start, vm.zone)
-        d.isBefore(recentFrom) && !d.isBefore(dailyFrom)
-    }.groupBy { Calc.day(it.start, vm.zone) }.toSortedMap(compareByDescending { it })
-    val weekly = sessions.filter {
-        val d = Calc.day(it.start, vm.zone)
-        d.isBefore(dailyFrom) && !d.isBefore(weeklyFrom)
-    }.groupBy { Calc.day(it.start, vm.zone).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
-        .toSortedMap(compareByDescending { it })
-    val monthly = sessions.filter {
-        val d = Calc.day(it.start, vm.zone)
-        d.isBefore(weeklyFrom) && !d.isBefore(monthlyFrom)
-    }.groupBy { Calc.day(it.start, vm.zone).withDayOfMonth(1) }
-        .toSortedMap(compareByDescending { it })
-    val yearly = sessions.filter { Calc.day(it.start, vm.zone).isBefore(monthlyFrom) }
-        .groupBy { Calc.day(it.start, vm.zone).withDayOfYear(1) }
-        .toSortedMap(compareByDescending { it })
+    // Allocate sessions to each calendar period by their recorded active intervals,
+    // not by the session's start date. This keeps midnight/week/month/year totals accurate.
+    val daily = buildMap<LocalDate, List<Session>> {
+        var day = dailyFrom
+        while (day.isBefore(recentFrom)) {
+            val end = day.plusDays(1)
+            val matching = sessions.filter { Calc.minutesIn(it, day, end, vm.zone) > 0 }
+            if (matching.isNotEmpty()) put(day, matching)
+            day = end
+        }
+    }.toSortedMap(compareByDescending { it })
+    val weekly = buildMap<LocalDate, List<Session>> {
+        var week = weeklyFrom.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        while (!week.isAfter(today)) {
+            val end = week.plusWeeks(1)
+            val matching = sessions.filter { Calc.minutesIn(it, week, end, vm.zone) > 0 }
+            if (matching.isNotEmpty()) put(week, matching)
+            week = end
+        }
+    }.toSortedMap(compareByDescending { it })
+    val monthly = buildMap<LocalDate, List<Session>> {
+        var month = monthlyFrom.withDayOfMonth(1)
+        while (!month.isAfter(today)) {
+            val end = month.plusMonths(1)
+            val matching = sessions.filter { Calc.minutesIn(it, month, end, vm.zone) > 0 }
+            if (matching.isNotEmpty()) put(month, matching)
+            month = end
+        }
+    }.toSortedMap(compareByDescending { it })
+    val yearly = buildMap<LocalDate, List<Session>> {
+        var year = monthlyFrom.withDayOfYear(1)
+        while (!year.isAfter(today)) {
+            val end = year.plusYears(1)
+            val matching = sessions.filter { Calc.minutesIn(it, year, end, vm.zone) > 0 }
+            if (matching.isNotEmpty()) put(year, matching)
+            year = end
+        }
+    }.toSortedMap(compareByDescending { it })
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -114,11 +135,11 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
 
         val picked = calendarDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         if (picked != null) {
-            val pickedItems = sessions.filter { Calc.day(it.start, vm.zone) == picked }
+            val pickedItems = sessions.filter { Calc.minutesIn(it, picked, picked.plusDays(1), vm.zone) > 0 }
             Panel(gap = 6.dp) {
                 Lbl("Selected date")
                 T(dateLabel(picked), 15.sp, FontWeight.Bold)
-                Muted("${Calc.fmt(pickedItems.sumOf { it.minutes })} · ${pickedItems.size} sessions")
+                Muted("${Calc.fmt(periodTotal(pickedItems, picked, picked.plusDays(1), vm.zone))} · ${pickedItems.size} sessions")
                 if (pickedItems.isNotEmpty()) SessionRows(pickedItems, data, vm,
                     onEdit = { editing = it; showEditor = true }, onDelete = { deleteTarget = it })
                 else Muted("No sessions recorded on this date.")
@@ -147,7 +168,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             daily.forEach { (date, items) ->
                 val key = "day:$date"
                 PeriodCard(
-                    title = dateLabel(date), subtitle = "${Calc.fmt(items.sumOf { it.minutes })} · ${items.size} sessions",
+                    title = dateLabel(date), subtitle = "${Calc.fmt(periodTotal(items, date, date.plusDays(1), vm.zone))} · ${items.size} sessions",
                     expanded = expandedKey == key, onClick = { expandedKey = if (expandedKey == key) null else key },
                 ) {
                     SessionRows(items, data, vm, onEdit = { editing = it; showEditor = true }, onDelete = { deleteTarget = it })
@@ -297,9 +318,9 @@ private fun DayBreakdown(
 ) {
     var d = from
     while (d.isBefore(to)) {
-        val dayItems = items.filter { Calc.day(it.start, vm.zone) == d }
+        val dayItems = items.filter { Calc.minutesIn(it, d, d.plusDays(1), vm.zone) > 0 }
         val key = "$parentKey/day:$d"
-        if (dayItems.isNotEmpty()) PeriodCard(dateLabel(d), "${Calc.fmt(dayItems.sumOf { it.minutes })} · ${dayItems.size} sessions",
+        if (dayItems.isNotEmpty()) PeriodCard(dateLabel(d), "${Calc.fmt(periodTotal(dayItems, d, d.plusDays(1), vm.zone))} · ${dayItems.size} sessions",
             isOpen(expanded, key), { setExpanded(if (isOpen(expanded, key)) parentKey else key) }) {
             SessionRows(dayItems, data, vm, onEdit, onDelete)
         } else {
@@ -319,7 +340,7 @@ private fun WeekBreakdown(
     var week = from.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     while (week.isBefore(to)) {
         val end = minOf(week.plusWeeks(1), to)
-        val weekItems = items.filter { val d = Calc.day(it.start, vm.zone); !d.isBefore(week) && d.isBefore(end) }
+        val weekItems = items.filter { Calc.minutesIn(it, week, end, vm.zone) > 0 }
         val total = periodTotal(weekItems, week, end, vm.zone)
         val days = ChronoUnit.DAYS.between(week, end).coerceAtLeast(1)
         val key = "$parentKey/week:$week"
@@ -340,7 +361,7 @@ private fun MonthBreakdown(
     var month = from.withDayOfMonth(1)
     while (month.isBefore(to)) {
         val end = minOf(month.plusMonths(1), to)
-        val monthItems = items.filter { val d = Calc.day(it.start, vm.zone); !d.isBefore(month) && d.isBefore(end) }
+        val monthItems = items.filter { Calc.minutesIn(it, month, end, vm.zone) > 0 }
         val total = periodTotal(monthItems, month, end, vm.zone)
         val days = ChronoUnit.DAYS.between(month, end).coerceAtLeast(1)
         val key = "$parentKey/month:$month"
