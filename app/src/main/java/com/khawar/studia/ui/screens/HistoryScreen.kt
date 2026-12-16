@@ -328,6 +328,7 @@ private fun DayBreakdown(
         val key = "$parentKey/day:$d"
         if (dayItems.isNotEmpty()) PeriodCard(dateLabel(d), "${Calc.fmt(periodTotal(dayItems, d, d.plusDays(1), vm.zone))} · ${dayItems.size} sessions",
             isOpen(expanded, key), { setExpanded(if (isOpen(expanded, key)) parentKey else key) }) {
+            Muted("Date totals split sessions across days; entries show the full session duration.", size = 10.sp)
             SessionRows(dayItems, data, vm, onEdit, onDelete)
         } else {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
