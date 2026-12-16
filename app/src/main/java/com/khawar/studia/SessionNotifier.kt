@@ -128,14 +128,8 @@ object SessionNotifier {
         playChime(ctx, completion = true)
     }
 
-    private fun soundEnabled(ctx: Context): Boolean {
-        val fallback = ctx.getSharedPreferences("storage", Context.MODE_PRIVATE).getBoolean("soundEnabled", false)
-        return runCatching {
-            val file = File(ctx.filesDir, "studia.json")
-            if (!file.exists()) fallback
-            else (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data?.settings?.sound ?: fallback
-        }.getOrDefault(fallback)
-    }
+    private fun soundEnabled(ctx: Context): Boolean =
+        ctx.getSharedPreferences("storage", Context.MODE_PRIVATE).getBoolean("soundEnabled", false)
 
     private fun currentRun(ctx: Context): RunState? = runCatching {
         val file = File(ctx.filesDir, "studia.json")
