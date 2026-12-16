@@ -105,6 +105,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val remote = DocumentRemote(app, uri)
             val err = store.connect(remote, useFileData)
             if (err == null) {
+                prefs.edit().putBoolean("soundEnabled", store.value.settings.sound).apply()
                 prefs.getString("uri", null)?.let { old -> if (old != uri.toString()) releaseUri(Uri.parse(old)) }
                 prefs.getString("pausedUri", null)?.let { old -> if (old != uri.toString()) releaseUri(Uri.parse(old)) }
                 prefs.edit().putString("uri", uri.toString()).remove("pausedUri").apply()
@@ -159,6 +160,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun restoreBackup() {
         if (!store.restoreBackup()) return
+        prefs.edit().putBoolean("soundEnabled", store.value.settings.sound).apply()
         confirm = null
         subjectId = null
         val paused = prefs.getString("pausedUri", null)?.let(Uri::parse) ?: return
