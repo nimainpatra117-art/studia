@@ -145,6 +145,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
                 Lbl("Selected date")
                 T(dateLabel(picked), 15.sp, FontWeight.Bold)
                 Muted("${Calc.fmt(periodTotal(pickedItems, picked, picked.plusDays(1), vm.zone))} · ${pickedItems.size} sessions")
+                Muted("The date total includes only time studied on this date. Entries show each session's full duration.", size = 10.5.sp)
                 if (pickedItems.isNotEmpty()) SessionRows(pickedItems, data, vm,
                     onEdit = { editing = it; showEditor = true }, onDelete = { deleteTarget = it })
                 else Muted("No sessions recorded on this date.")
@@ -308,7 +309,7 @@ private fun SessionRows(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 T(subject, 13.sp, FontWeight.Bold, maxLines = 1)
                 Muted(listOfNotNull(chapter, "${start.format(timeFmt)}–${end.format(timeFmt)}").joinToString(" · "), size = 10.5.sp)
-                Muted(Calc.fmt(session.minutes), size = 11.sp)
+                Muted("Full session · ${Calc.fmt(session.minutes)}", size = 11.sp)
             }
             Tile(onClick = { onEdit(session) }, padding = 8.dp) { T("Edit", 11.sp, FontWeight.Bold) }
             Tile(onClick = { onDelete(session) }, padding = 8.dp) { T("×", 16.sp, FontWeight.Bold, S.c.ink2) }
