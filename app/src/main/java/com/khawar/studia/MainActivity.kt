@@ -7,6 +7,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.launch
 import com.khawar.studia.ui.StudiaApp
 import com.khawar.studia.widgets.WidgetRenderer
 
@@ -16,6 +19,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            vm.store.state.debounce(350).collect {
+                WidgetRenderer.refreshAll(this@MainActivity)
+            }
+        }
         setContent {
             StudiaApp(vm) { dark ->
                 val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
