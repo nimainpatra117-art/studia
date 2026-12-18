@@ -10,6 +10,7 @@ import com.khawar.studia.data.Status
 import com.khawar.studia.data.Store
 import com.khawar.studia.data.Subject
 import com.khawar.studia.data.Topic
+import com.khawar.studia.data.manualSessionOverlaps
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -112,6 +113,24 @@ class DataSafetyTest {
         val legacy = Session("mismatch", "s", null, start, 60,
             listOf(StudyInterval(start, start + 62 * 60_000L)))
         assertTrue(DataFile.read(encode(real().copy(sessions = listOf(legacy)))) is DataFile.Result.Ok)
+    }
+
+    @Test fun manualSessionOverlapRuleRejectsOnlyActualTimeIntersections() {
+        val start = at(today, 9)
+        val saved = Session("saved", "s", null, start, 60,
+            listOf(StudyInterval(start, start + 60 * 60_000L)))
+        assertTrue(manualSessionOverlaps(
+            listOf(StudyInterval(start + 30 * 60_000L, start + 90 * 60_000L)),
+            listOf(saved),
+        ))
+        assertFalse(manualSessionOverlaps(
+            listOf(StudyInterval(start + 60 * 60_000L, start + 90 * 60_000L)),
+            listOf(saved),
+        ))
+        assertFalse(manualSessionOverlaps(
+            listOf(StudyInterval(start + 30 * 60_000L, start + 90 * 60_000L)),
+            listOf(saved), excludingId = "saved",
+        ))
     }
 
     @Test fun realDataAndOlderUntaggedFilesAreAccepted() {
