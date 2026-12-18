@@ -37,7 +37,7 @@ sealed interface Sheet {
     data object Bulk : Sheet
     data class TopicDetail(val topicId: String) : Sheet
     /** [sessionId] is null when nothing was logged (under a minute). */
-    data class Done(val minutes: Int, val subjectId: String, val topicId: String?, val sessionId: String?, val early: Boolean) : Sheet
+    data class Done(val minutes: Int, val subjectId: String, val topicId: String?, val sessionId: String?, val early: Boolean, val stopwatch: Boolean = false) : Sheet
     data class EditSubject(val subjectId: String) : Sheet
     data class Duration(val kind: DurationKind) : Sheet
 }
@@ -345,7 +345,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (id != null) SessionNotifier.playCompletionSound(getApplication(), r.start, data.settings.sound)
         }
         if (id == null) { message = "Under a minute, so nothing was logged"; sheet = null; return }
-        sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp && !r.stopwatch)
+        sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp && !r.stopwatch, stopwatch = r.stopwatch)
     }
 
     /** Add or replace a manually logged session using the same analytics record as timer sessions. */
