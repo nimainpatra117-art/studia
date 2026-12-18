@@ -52,6 +52,24 @@ fun trimIntervalsToMinutes(intervals: List<StudyInterval>, minutes: Int): List<S
     }
 }
 
+/** True when a proposed manual entry overlaps any other saved session's active time. */
+fun manualSessionOverlaps(
+    proposed: List<StudyInterval>,
+    existing: List<Session>,
+    excludingId: String? = null,
+): Boolean {
+    return proposed.any { candidate ->
+        existing.asSequence().filter { it.id != excludingId }.any { session ->
+            val intervals = session.intervals.ifEmpty {
+                listOf(StudyInterval(session.start, session.start + session.minutes * 60_000L))
+            }
+            intervals.any { saved ->
+                candidate.start < saved.end && saved.start < candidate.end
+            }
+        }
+    }
+}
+
 @Serializable
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
