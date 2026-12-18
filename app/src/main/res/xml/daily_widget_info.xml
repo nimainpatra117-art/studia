@@ -3,4 +3,4 @@
     android:minWidth="180dp" android:minHeight="110dp"
     android:initialLayout="@layout/widget_studia"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
-    android:updatePeriodMillis="0" />
+    android:updatePeriodMillis="1800000" />
