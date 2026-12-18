@@ -88,7 +88,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
             { vm.setDefaultLength(st.defaultLength - 5) }, { vm.setDefaultLength(st.defaultLength + 5) },
             { vm.sheet = com.khawar.studia.Sheet.Duration(com.khawar.studia.DurationKind.DEFAULT) })
         SwitchRow("Haptic feedback", "A light vibration when you turn the dial or tick off a topic.", st.haptics) { v -> vm.updateSettings { it.copy(haptics = v) } }
-        SwitchRow("Dial clicks", "A soft click sound for every minute as the dial turns. Uses your phone’s touch sounds.", st.sound) { v -> vm.updateSettings { it.copy(sound = v) } }
+        SwitchRow("Sounds", "Gentle hourly and session-completion chimes, plus soft dial clicks.", st.sound) { v -> vm.updateSettings { it.copy(sound = v) } }
         ProblemCard(vm)
         StorageCard(vm)
         BackupCard(vm)
