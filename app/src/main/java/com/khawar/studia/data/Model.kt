@@ -54,6 +54,21 @@ data class Settings(
     val defaultLength: Int = 50,
 )
 
+/** A standalone one-off task. Its optional timer is deliberately separate from study analytics. */
+@Serializable
+data class CustomTask(
+    val id: String,
+    val title: String,
+    val created: Long = System.currentTimeMillis(),
+    val completed: Boolean = false,
+    val completedAt: Long? = null,
+    val trackedMillis: Long = 0,
+    val timerStartedAt: Long? = null,
+) {
+    fun elapsedMillis(now: Long = System.currentTimeMillis()): Long =
+        trackedMillis + (timerStartedAt?.let { (now - it).coerceAtLeast(0L) } ?: 0L)
+}
+
 /** A focus session in progress. Stored, so it survives the app being closed. */
 @Serializable
 data class RunState(
@@ -68,6 +83,8 @@ data class RunState(
     val intervals: List<StudyInterval> = emptyList(),
     /** Start of the current active segment; defaults preserve old save-file compatibility. */
     val activeStart: Long = start,
+    /** True for an open-ended stopwatch session rather than a countdown. */
+    val stopwatch: Boolean = false,
 ) {
     fun elapsedMillis(now: Long): Long {
         val effectiveNow = pausedAt ?: now
@@ -75,6 +92,7 @@ data class RunState(
     }
 
     fun remainingMillis(now: Long): Long {
+        if (stopwatch) return Long.MAX_VALUE
         return ((minutes + extra) * 60_000L - elapsedMillis(now)).coerceAtLeast(0)
     }
 
@@ -95,6 +113,8 @@ data class AppData(
     val focusSubjectId: String? = null,
     val focusTopicId: String? = null,
     val focusLength: Int = 50,
+    /** Standalone one-off tasks, kept separate from subject/chapter analytics. */
+    val customTasks: List<CustomTask> = emptyList(),
     /** When this data was last changed, on any device. Newest copy wins when syncing. */
     val savedAt: Long = 0,
 ) {

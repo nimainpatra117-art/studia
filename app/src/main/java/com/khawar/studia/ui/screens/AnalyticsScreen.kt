@@ -64,7 +64,7 @@ import java.time.ZoneId
 import kotlin.math.roundToInt
 
 private enum class AnalyticsPage(val label: String) {
-    OVERVIEW("Overview"), SUBJECTS("Subjects"), CHAPTERS("Chapters"), TIME("Time"), INSIGHTS("Insights")
+    OVERVIEW("Overview"), SUBJECTS("Subjects"), CHAPTERS("Chapters"), TIME("Time"), INSIGHTS("Insights"), HISTORY("History")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,6 +104,7 @@ fun AnalyticsScreen(vm: AppViewModel, data: AppData) {
                 AnalyticsPage.CHAPTERS -> ChaptersAnalytics(vm, data)
                 AnalyticsPage.TIME -> TimeAnalytics(vm, data)
                 AnalyticsPage.INSIGHTS -> InsightsAnalytics(vm, data)
+                AnalyticsPage.HISTORY -> HistoryScreen(vm, data)
             }
         }
     }

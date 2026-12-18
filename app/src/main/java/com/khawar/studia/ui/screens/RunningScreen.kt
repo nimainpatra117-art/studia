@@ -70,7 +70,7 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
         while (true) {
             now = System.currentTimeMillis()
             val currentRun = vm.store.value.run ?: break
-            if (currentRun.pausedAt == null && now >= currentRun.endsAt) {
+            if (!currentRun.stopwatch && currentRun.pausedAt == null && now >= currentRun.endsAt) {
                 vm.finishRun(timeUp = true)
                 break
             }
@@ -83,10 +83,11 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
 
     val total = (run.minutes + run.extra) * 60_000L
     val left = run.remainingMillis(now)
-    val done = ((1 - left.toFloat() / total) * 30).toInt().coerceIn(0, 30)
+    val elapsed = run.elapsedMillis(now)
+    val done = if (run.stopwatch) 0 else ((1 - left.toFloat() / total) * 30).toInt().coerceIn(0, 30)
     val subject = data.subject(run.subjectId)
     val topic = data.topic(run.topicId)?.second
-    val ends = DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(vm.zone))
+    val ends = if (run.stopwatch) "" else DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(vm.zone))
     val used = run.extra / 5
     val paused = run.pausedAt != null
 
@@ -111,32 +112,41 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
             }
             LockTile(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    PixelText(countdown(left), 100.dp, soft = c.lockInk2)
-                    Lbl(if (paused) "Paused · time frozen" else "Remaining", color = c.lockInk2)
-                    Blocks(30, done, empty = c.lockDim, doneColor = c.lockInk)
+                    PixelText(countdown(if (run.stopwatch) elapsed else left), 100.dp, soft = c.lockInk2)
+                    Lbl(if (paused) "Paused · time frozen" else if (run.stopwatch) "Elapsed time" else "Remaining", color = c.lockInk2)
+                    if (!run.stopwatch) Blocks(30, done, empty = c.lockDim, doneColor = c.lockInk)
                 }
             }
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val canExtend = used < 4 && !paused
-                LockTile(
-                    Modifier.weight(1f).fillMaxHeight().alpha(if (canExtend) 1f else .5f)
-                        .then(if (canExtend) Modifier.press { vm.extend() } else Modifier)
-                        .semantics { contentDescription = "Add 5 minutes, ${4 - used} left" },
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        T("+5", 24.sp, FontWeight.SemiBold)
-                        Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            T("Add 5 min", 12.sp, FontWeight.SemiBold, c.lockInk2)
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                repeat(4) { i -> Box(Modifier.size(8.dp).background(if (i < used) c.accent else c.lockDim, RoundedCornerShape(2.dp))) }
+            if (run.stopwatch) {
+                LockTile(Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Lbl("Session type", color = c.lockInk2)
+                        T("Stopwatch · No time limit", 16.sp, FontWeight.SemiBold)
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val canExtend = used < 4 && !paused
+                    LockTile(
+                        Modifier.weight(1f).fillMaxHeight().alpha(if (canExtend) 1f else .5f)
+                            .then(if (canExtend) Modifier.press { vm.extend() } else Modifier)
+                            .semantics { contentDescription = "Add 5 minutes, ${4 - used} left" },
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            T("+5", 24.sp, FontWeight.SemiBold)
+                            Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                T("Add 5 min", 12.sp, FontWeight.SemiBold, c.lockInk2)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    repeat(4) { i -> Box(Modifier.size(8.dp).background(if (i < used) c.accent else c.lockDim, RoundedCornerShape(2.dp))) }
+                                }
                             }
                         }
                     }
-                }
-                LockTile(Modifier.weight(1f).fillMaxHeight()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Lbl("Ends at", color = c.lockInk2)
-                        T(ends, 18.sp, FontWeight.SemiBold)
+                    LockTile(Modifier.weight(1f).fillMaxHeight()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Lbl("Ends at", color = c.lockInk2)
+                            T(ends, 18.sp, FontWeight.SemiBold)
+                        }
                     }
                 }
             }

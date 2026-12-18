@@ -11,6 +11,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.khawar.studia.data.AppData
 import com.khawar.studia.data.Calc
+import com.khawar.studia.data.CustomTask
+import com.khawar.studia.data.DataFile
 import com.khawar.studia.data.DocumentRemote
 import com.khawar.studia.data.RunState
 import com.khawar.studia.data.Sample
@@ -79,7 +81,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         // Leftovers from the removed Google Drive option
-        prefs.edit().remove("driveFile").remove("driveLocation").remove("driveEmail").apply()
+        prefs.edit().remove("driveFile").remove("driveLocation").remove("driveEmail")
+            .putBoolean("soundEnabled", store.value.settings.sound).apply()
         store.value.run?.let { notifyRun(it) }
         val saved = prefs.getString("uri", null)?.let(Uri::parse)
         if (saved != null && app.contentResolver.persistedUriPermissions.any { it.uri == saved }) {
@@ -102,6 +105,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val remote = DocumentRemote(app, uri)
             val err = store.connect(remote, useFileData)
             if (err == null) {
+                prefs.edit().putBoolean("soundEnabled", store.value.settings.sound).apply()
                 prefs.getString("uri", null)?.let { old -> if (old != uri.toString()) releaseUri(Uri.parse(old)) }
                 prefs.getString("pausedUri", null)?.let { old -> if (old != uri.toString()) releaseUri(Uri.parse(old)) }
                 prefs.edit().putString("uri", uri.toString()).remove("pausedUri").apply()
@@ -130,6 +134,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Keep the alarm and ongoing notification consistent with whichever device's run was pulled. */
     private fun refreshRunNotification() {
+        prefs.edit().putBoolean("soundEnabled", store.value.settings.sound).apply()
         val run = store.value.run
         if (run == null) runCatching { SessionNotifier.stop(getApplication()) }
         else notifyRun(run)
@@ -155,6 +160,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun restoreBackup() {
         if (!store.restoreBackup()) return
+        prefs.edit().putBoolean("soundEnabled", store.value.settings.sound).apply()
         confirm = null
         subjectId = null
         val paused = prefs.getString("pausedUri", null)?.let(Uri::parse) ?: return
@@ -253,12 +259,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.value.run?.let { notifyRun(it) }
     }
 
-    /** Freeze elapsed time and cancel the end alarm while the session is paused. */
+    /** Start an open-ended session using the same subject, storage and analytics pipeline. */
+    fun startStopwatch() {
+        val (s, t) = focusTarget(data)
+        if (s == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject; return }
+        store.update { it.copy(run = RunState(System.currentTimeMillis(), 0, 0, s.id, t?.id, stopwatch = true)) }
+        store.value.run?.let { notifyRun(it) }
+    }
+
+    /** Freeze elapsed time and cancel alarms while the session is paused. */
     fun pauseRun() {
         val now = System.currentTimeMillis()
         // The countdown can reach zero between UI frames. Never turn an expired run into a paused one.
         val current = data.run ?: return
-        if (current.pausedAt == null && current.remainingMillis(now) <= 0L) {
+        if (!current.stopwatch && current.pausedAt == null && current.remainingMillis(now) <= 0L) {
             finishRun(timeUp = true)
             return
         }
@@ -288,7 +302,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun extend() {
-        store.update { d -> d.run?.let { if (it.extra < 20) d.copy(run = it.copy(extra = it.extra + 5)) else d } ?: d }
+        store.update { d -> d.run?.let { if (!it.stopwatch && it.extra < 20) d.copy(run = it.copy(extra = it.extra + 5)) else d } ?: d }
         store.value.run?.let { notifyRun(it) }
     }
 
@@ -300,10 +314,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val r = data.run ?: return
         val planned = r.minutes + r.extra
         val actualMillis = r.elapsedMillis(System.currentTimeMillis())
-        val minutes = if (timeUp) planned else Calc.loggedMinutes(actualMillis, planned)
+        val minutes = when {
+            r.stopwatch -> (actualMillis / 60_000L).coerceAtMost(DataFile.MAX_SESSION_MINUTES.toLong()).toInt()
+            timeUp -> planned
+            else -> Calc.loggedMinutes(actualMillis, planned)
+        }
         val id = if (minutes > 0 && data.subject(r.subjectId) != null) newId() else null
         val rawIntervals = if (r.pausedAt != null) r.intervals else {
-            val end = if (timeUp) r.start + planned * 60_000L + r.pausedMillis else System.currentTimeMillis()
+            val end = if (timeUp && !r.stopwatch) r.start + planned * 60_000L + r.pausedMillis else System.currentTimeMillis()
             r.intervals + com.khawar.studia.data.StudyInterval(r.activeStart, end.coerceAtLeast(r.activeStart))
         }
         // Sessions store whole minutes. Trim interval milliseconds to the same total
@@ -322,9 +340,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             next
         }
-        runCatching { SessionNotifier.stop(getApplication()) }
+        runCatching {
+            SessionNotifier.stop(getApplication())
+            if (id != null) SessionNotifier.playCompletionSound(getApplication(), r.start, data.settings.sound)
+        }
         if (id == null) { message = "Under a minute, so nothing was logged"; sheet = null; return }
-        sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp)
+        sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp && !r.stopwatch)
+    }
+
+    /** Add or replace a manually logged session using the same analytics record as timer sessions. */
+    fun saveManualSession(id: String?, subjectId: String, topicId: String?, start: Long, end: Long): Boolean {
+        if (data.subject(subjectId) == null || end <= start) return false
+        val existing = id?.let { wanted -> data.sessions.firstOrNull { it.id == wanted } }
+        if (id != null && existing == null) return false
+
+        val segments = if (existing == null) {
+            listOf(com.khawar.studia.data.StudyInterval(start, end))
+        } else {
+            val original = existing.intervals.ifEmpty {
+                listOf(com.khawar.studia.data.StudyInterval(
+                    existing.start, existing.start + existing.minutes * 60_000L
+                ))
+            }
+            val shift = start - existing.start
+            original.map { interval ->
+                com.khawar.studia.data.StudyInterval(interval.start + shift, interval.end + shift)
+            }.toMutableList().also { shifted ->
+                val last = shifted.last()
+                if (end <= last.start) return false
+                shifted[shifted.lastIndex] = last.copy(end = end)
+            }
+        }
+        if (segments.any { it.end <= it.start } ||
+            segments.zipWithNext().any { (a, b) -> b.start < a.end }) return false
+        val totalMillis = segments.sumOf { it.end - it.start }
+        val duration = (totalMillis / 60_000L).toInt()
+        if (duration <= 0 || duration > 24 * 60) return false
+
+        val session = Session(
+            id = id ?: newId(),
+            subjectId = subjectId,
+            topicId = topicId?.takeIf { data.topic(it)?.first?.id == subjectId },
+            start = start,
+            minutes = duration,
+            intervals = segments,
+        )
+        store.update { d ->
+            val updated = if (id == null) d.sessions + session
+                else d.sessions.map { if (it.id == id) session else it }
+            d.copy(sessions = updated)
+        }
+        return true
+    }
+
+    fun deleteHistorySession(id: String) {
+        store.update { d -> d.copy(sessions = d.sessions.filterNot { it.id == id }) }
     }
 
     /** Remove a just-logged session (e.g. a two-minute false start). */
@@ -394,6 +464,66 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         confirm = null
     }
 
+    // ---------- standalone custom tasks ----------
+
+    fun addCustomTask(title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        store.update { d ->
+            d.copy(customTasks = d.customTasks + CustomTask(id = newId(), title = clean))
+        }
+    }
+
+    fun renameCustomTask(id: String, title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        store.update { d -> d.copy(customTasks = d.customTasks.map { if (it.id == id) it.copy(title = clean) else it }) }
+    }
+
+    fun completeCustomTask(id: String, completed: Boolean) {
+        val now = System.currentTimeMillis()
+        store.update { d ->
+            d.copy(customTasks = d.customTasks.map { task ->
+                if (task.id != id) task else {
+                    val accumulated = task.trackedMillis +
+                        (task.timerStartedAt?.let { (now - it).coerceAtLeast(0L) } ?: 0L)
+                    task.copy(completed = completed, completedAt = if (completed) now else null,
+                        trackedMillis = accumulated, timerStartedAt = null)
+                }
+            })
+        }
+    }
+
+    fun startCustomTaskTimer(id: String) {
+        val now = System.currentTimeMillis()
+        store.update { d ->
+            d.copy(customTasks = d.customTasks.map { task ->
+                when {
+                    task.id == id && !task.completed && task.timerStartedAt == null ->
+                        task.copy(timerStartedAt = now)
+                    task.timerStartedAt != null ->
+                        task.copy(trackedMillis = task.trackedMillis + (now - task.timerStartedAt).coerceAtLeast(0L), timerStartedAt = null)
+                    else -> task
+                }
+            })
+        }
+    }
+
+    fun pauseCustomTaskTimer(id: String) {
+        val now = System.currentTimeMillis()
+        store.update { d ->
+            d.copy(customTasks = d.customTasks.map { task ->
+                if (task.id == id && task.timerStartedAt != null)
+                    task.copy(trackedMillis = task.trackedMillis + (now - task.timerStartedAt).coerceAtLeast(0L), timerStartedAt = null)
+                else task
+            })
+        }
+    }
+
+    fun deleteCustomTask(id: String) {
+        store.update { d -> d.copy(customTasks = d.customTasks.filterNot { it.id == id }) }
+    }
+
     // ---------- stats ----------
 
     fun chooseRange(r: Calc.Range) { range = r; selectedBar = null }
@@ -409,7 +539,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- settings ----------
 
-    fun updateSettings(f: (Settings) -> Settings) = store.update { it.copy(settings = f(it.settings)) }
+    fun updateSettings(f: (Settings) -> Settings) {
+        val updated = f(data.settings)
+        prefs.edit().putBoolean("soundEnabled", updated.sound).apply()
+        store.update { it.copy(settings = updated) }
+    }
 
     fun setDefaultLength(min: Int) {
         val v = min.coerceIn(5, 240)

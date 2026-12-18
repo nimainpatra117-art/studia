@@ -27,10 +27,26 @@ object Calc {
     }
 
     /** Minutes of [s] that fall on days in [from, to). */
-    fun minutesIn(s: Session, from: LocalDate, to: LocalDate, zone: ZoneId): Int {
+    fun minutesIn(s: Session, from: LocalDate, to: LocalDate, zone: ZoneId): Int =
+        minutesIn(listOf(s), from, to, zone)
+
+    /** Aggregate raw milliseconds first, then round once to avoid double-counting
+     * a short session split across two calendar periods. */
+    fun minutesIn(sessions: List<Session>, from: LocalDate, to: LocalDate, zone: ZoneId): Int {
         var total = 0L
-        forEachDayPart(s, zone) { d, part -> if (!d.isBefore(from) && d.isBefore(to)) total += part }
+        for (s in sessions) forEachDayPart(s, zone) { d, part ->
+            if (!d.isBefore(from) && d.isBefore(to)) total += part
+        }
         return (total / 60_000.0).roundToInt()
+    }
+
+    /** True when any active interval overlaps the requested local-date range. */
+    fun overlaps(s: Session, from: LocalDate, to: LocalDate, zone: ZoneId): Boolean {
+        var found = false
+        forEachDayPart(s, zone) { d, part ->
+            if (part > 0L && !d.isBefore(from) && d.isBefore(to)) found = true
+        }
+        return found
     }
 
     private inline fun forEachDayPart(s: Session, zone: ZoneId, f: (LocalDate, Long) -> Unit) {
