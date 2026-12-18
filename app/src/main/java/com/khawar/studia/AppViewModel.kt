@@ -23,6 +23,8 @@ import com.khawar.studia.data.Store
 import com.khawar.studia.data.Subject
 import com.khawar.studia.data.Topic
 import com.khawar.studia.data.newId
+import com.khawar.studia.data.trimIntervalsToMinutes
+import com.khawar.studia.data.manualSessionOverlaps
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -37,7 +39,7 @@ sealed interface Sheet {
     data object Bulk : Sheet
     data class TopicDetail(val topicId: String) : Sheet
     /** [sessionId] is null when nothing was logged (under a minute). */
-    data class Done(val minutes: Int, val subjectId: String, val topicId: String?, val sessionId: String?, val early: Boolean) : Sheet
+    data class Done(val minutes: Int, val subjectId: String, val topicId: String?, val sessionId: String?, val early: Boolean, val stopwatch: Boolean = false) : Sheet
     data class EditSubject(val subjectId: String) : Sheet
     data class Duration(val kind: DurationKind) : Sheet
 }
@@ -326,12 +328,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Sessions store whole minutes. Trim interval milliseconds to the same total
         // so interval-based date/hour analytics cannot count the discarded seconds.
-        var millisLeft = minutes * 60_000L
-        val sessionIntervals = rawIntervals.mapNotNull { interval ->
-            val length = minOf((interval.end - interval.start).coerceAtLeast(0L), millisLeft)
-            millisLeft -= length
-            if (length > 0L) com.khawar.studia.data.StudyInterval(interval.start, interval.start + length) else null
-        }
+        val sessionIntervals = trimIntervalsToMinutes(rawIntervals, minutes)
         store.update { d ->
             var next = d.copy(run = null)
             if (id != null) {
@@ -345,12 +342,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (id != null) SessionNotifier.playCompletionSound(getApplication(), r.start, data.settings.sound)
         }
         if (id == null) { message = "Under a minute, so nothing was logged"; sheet = null; return }
-        sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp && !r.stopwatch)
+        sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp && !r.stopwatch, stopwatch = r.stopwatch)
     }
 
     /** Add or replace a manually logged session using the same analytics record as timer sessions. */
     fun saveManualSession(id: String?, subjectId: String, topicId: String?, start: Long, end: Long): Boolean {
-        if (data.subject(subjectId) == null || end <= start) return false
+        val now = System.currentTimeMillis()
+        if (data.subject(subjectId) == null || start <= 0L || end <= start || end > now) return false
         val existing = id?.let { wanted -> data.sessions.firstOrNull { it.id == wanted } }
         if (id != null && existing == null) return false
 
@@ -373,6 +371,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (segments.any { it.end <= it.start } ||
             segments.zipWithNext().any { (a, b) -> b.start < a.end }) return false
+        // Reject future or overlapping entries instead of allowing daily totals above 24 hours.
+        if (segments.any { it.start <= 0L || it.end > now }) return false
+        if (manualSessionOverlaps(segments, data.sessions, excludingId = id)) return false
         val totalMillis = segments.sumOf { it.end - it.start }
         val duration = (totalMillis / 60_000L).toInt()
         if (duration <= 0 || duration > 24 * 60) return false
@@ -469,8 +470,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addCustomTask(title: String) {
         val clean = title.trim()
         if (clean.isEmpty()) return
+        val now = System.currentTimeMillis()
         store.update { d ->
-            d.copy(customTasks = d.customTasks + CustomTask(id = newId(), title = clean))
+            d.copy(customTasks = d.customTasks + CustomTask(id = newId(), title = clean, created = now))
         }
     }
 

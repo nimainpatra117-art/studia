@@ -17,6 +17,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import com.khawar.studia.data.RunState
+import com.khawar.studia.widgets.WidgetRenderer
 import com.khawar.studia.data.DataFile
 import java.io.File
 import java.time.Instant
@@ -206,15 +207,51 @@ object SessionNotifier {
     fun timeUp(ctx: Context, what: String, minutes: Int, runStart: Long) {
         val run = currentRun(ctx)
         if (run == null || run.start != runStart || run.pausedAt != null || run.stopwatch) return
-        ctx.getSystemService(NotificationManager::class.java).cancel(ID_RUNNING)
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.cancel(ID_RUNNING)
         ctx.getSystemService(AlarmManager::class.java).cancel(milestoneIntent(ctx))
-        if (!appVisible) playCompletionSound(ctx, runStart)
+
+        // Keep widgets accurate even when the app was closed when the alarm fired.
+        WidgetRenderer.refreshAll(ctx)
+
+        if (!appVisible) {
+            if (canPost(ctx)) {
+                val done = Notification.Builder(ctx, CHANNEL_DONE)
+                    .setSmallIcon(R.drawable.ic_stat_timer)
+                    .setContentTitle("Session complete")
+                    .setContentText("Your $minutes-minute session for $what has finished.")
+                    .setCategory(Notification.CATEGORY_STATUS)
+                    .setAutoCancel(true)
+                    .setContentIntent(openApp(ctx))
+                    .build()
+                nm.notify(ID_DONE, done)
+            }
+            playCompletionSound(ctx, runStart)
+        }
     }
 }
 
 class SessionAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == "com.khawar.studia.STUDY_MILESTONE") SessionNotifier.milestone(context)
-        else SessionNotifier.timeUp(context, intent.getStringExtra("what") ?: "your subject", intent.getIntExtra("minutes", 0), intent.getLongExtra("runStart", 0L))
+        // Alarm work includes file reads, widget updates and a short synthesized chime.
+        // Keep the receiver alive until that work completes instead of risking a cut-off.
+        val pending = goAsync()
+        val appContext = context.applicationContext
+        Thread({
+            try {
+                if (intent.action == "com.khawar.studia.STUDY_MILESTONE") {
+                    SessionNotifier.milestone(appContext)
+                } else {
+                    SessionNotifier.timeUp(
+                        appContext,
+                        intent.getStringExtra("what") ?: "your subject",
+                        intent.getIntExtra("minutes", 0),
+                        intent.getLongExtra("runStart", 0L),
+                    )
+                }
+            } finally {
+                pending.finish()
+            }
+        }, "Studia-session-alarm").start()
     }
 }

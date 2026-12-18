@@ -334,9 +334,17 @@ private fun DoneSheet(vm: AppViewModel, data: AppData, sheet: Sheet.Done, close:
             Btn("Still working on it", Modifier.weight(1f), BtnKind.GHOST) { vm.setStatus(t.id, Status.DOING); close() }
         }
     } else Btn("Done", Modifier.fillMaxWidth(), onClick = close)
-    // A very short session finished early is probably a false start
-    if (sheet.early && sheet.minutes < 5) {
-        Btn("Discard this session", Modifier.fillMaxWidth(), BtnKind.GHOST) { vm.discardSession(sheet.sessionId) }
+    // A short early finish may be a false start. Stopwatch sessions always offer
+    // an explicit two-tap discard so an accidentally forgotten stopwatch can be removed.
+    var confirmDiscard by remember(sheet.sessionId) { mutableStateOf(false) }
+    if ((sheet.early && sheet.minutes < 5) || sheet.stopwatch) {
+        Btn(
+            if (confirmDiscard) "Tap again to discard" else if (sheet.stopwatch) "Discard stopwatch session" else "Discard this session",
+            Modifier.fillMaxWidth(),
+            if (confirmDiscard) BtnKind.WARN else BtnKind.GHOST,
+        ) {
+            if (confirmDiscard) vm.discardSession(sheet.sessionId) else confirmDiscard = true
+        }
     }
     Box(Modifier.height(4.dp))
 }

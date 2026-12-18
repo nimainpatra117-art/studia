@@ -42,6 +42,34 @@ data class Session(
     val intervals: List<StudyInterval> = emptyList(),
 )
 
+/** Trim active intervals to the whole-minute duration recorded by a session. */
+fun trimIntervalsToMinutes(intervals: List<StudyInterval>, minutes: Int): List<StudyInterval> {
+    var millisLeft = minutes.coerceAtLeast(0) * 60_000L
+    return intervals.mapNotNull { interval ->
+        val length = minOf((interval.end - interval.start).coerceAtLeast(0L), millisLeft)
+        millisLeft -= length
+        if (length > 0L) StudyInterval(interval.start, interval.start + length) else null
+    }
+}
+
+/** True when a proposed manual entry overlaps any other saved session's active time. */
+fun manualSessionOverlaps(
+    proposed: List<StudyInterval>,
+    existing: List<Session>,
+    excludingId: String? = null,
+): Boolean {
+    return proposed.any { candidate ->
+        existing.asSequence().filter { it.id != excludingId }.any { session ->
+            val intervals = session.intervals.ifEmpty {
+                listOf(StudyInterval(session.start, session.start + session.minutes * 60_000L))
+            }
+            intervals.any { saved ->
+                candidate.start < saved.end && saved.start < candidate.end
+            }
+        }
+    }
+}
+
 @Serializable
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 

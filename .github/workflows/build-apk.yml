@@ -10,6 +10,7 @@ on:
       - fix/analytics-review
       - feature/interactive-analytics
       - feature/stopwatch-audio-feedback
+      - fix/session-complete-widget-refresh
 
 permissions:
   contents: read

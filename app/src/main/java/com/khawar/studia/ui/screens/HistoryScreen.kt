@@ -259,7 +259,9 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             data = data, zone = vm.zone, initial = editing,
             onDismiss = { showEditor = false },
             onSave = { subject, topic, start, end ->
-                if (vm.saveManualSession(editing?.id, subject, topic, start, end)) showEditor = false
+                val saved = vm.saveManualSession(editing?.id, subject, topic, start, end)
+                if (saved) showEditor = false
+                saved
             },
         )
     }
@@ -387,7 +389,7 @@ private fun MonthBreakdown(
 @Composable
 private fun SessionEditorDialog(
     data: AppData, zone: ZoneId, initial: Session?, onDismiss: () -> Unit,
-    onSave: (String, String?, Long, Long) -> Unit,
+    onSave: (String, String?, Long, Long) -> Boolean,
 ) {
     val now = LocalDateTime.now(zone)
     val startDt = initial?.let { Instant.ofEpochMilli(it.start).atZone(zone).toLocalDateTime() } ?: now.minusHours(1)
@@ -455,7 +457,9 @@ private fun SessionEditorDialog(
                 if (subjectId.isBlank() || parsed == null || parsed.second - parsed.first < 60_000L ||
                     parsed.second - parsed.first > 24 * 60 * 60_000L
                 ) error = "Check the subject, date and times. Duration must be 1 minute to 24 hours."
-                else onSave(subjectId, topicId, parsed.first, parsed.second)
+                else if (parsed.second > System.currentTimeMillis()) error = "End time cannot be in the future."
+                else if (!onSave(subjectId, topicId, parsed.first, parsed.second))
+                    error = "This session overlaps another session or has invalid times. Adjust the time range."
             }) { T("Save", 14.sp, FontWeight.Bold, S.c.accent) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { T("Cancel") } },

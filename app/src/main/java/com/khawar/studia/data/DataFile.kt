@@ -60,10 +60,9 @@ object DataFile {
                 if (x.intervals.any { it.start <= 0 || it.end <= it.start } ||
                     x.intervals.zipWithNext().any { (first, next) -> next.start < first.end })
                     return "That file has invalid or overlapping study intervals."
-                val recordedMillis = x.intervals.sumOf { it.end - it.start }
-                val expectedMillis = x.minutes * 60_000L
-                if (kotlin.math.abs(recordedMillis - expectedMillis) >= 60_000L)
-                    return "That file has study intervals that do not match the recorded duration."
+                // Older builds may store rounded session minutes that differ from
+                // exact active intervals. Keep the valid intervals and accept the save
+                // rather than rejecting the user's entire history.
             }
             if (x.subjectId !in subjects) return "That file has study sessions for a subject that doesn’t exist."
             if (x.topicId != null && x.topicId !in topicsBySubject.getValue(x.subjectId))
