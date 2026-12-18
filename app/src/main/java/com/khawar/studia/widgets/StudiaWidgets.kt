@@ -107,7 +107,12 @@ object WidgetRenderer {
                 .map { "${subject.name} · ${it.title}" }
         }
         val todayItems = (openTasks.map { it.title } + openTopics).take(3)
-        val run = data.run
+        val storedRun = data.run
+        // A completed countdown may remain persisted until Studia is opened again.
+        // Do not keep presenting it as active after an alarm/periodic widget refresh.
+        val run = storedRun?.takeIf {
+            it.stopwatch || it.pausedAt != null || it.remainingMillis(System.currentTimeMillis()) > 0L
+        }
         val currentSubject = data.subject(run?.subjectId ?: data.focusSubjectId)
 
         views.setTextViewText(R.id.widget_date, today.format(DateTimeFormatter.ofPattern("EEE, d MMM")))
