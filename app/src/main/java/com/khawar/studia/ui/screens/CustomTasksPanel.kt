@@ -80,6 +80,7 @@ fun CustomTasksPanel(vm: AppViewModel, data: AppData) {
 @Composable
 private fun TaskManagerContent(vm: AppViewModel, data: AppData) {
     var draft by remember { mutableStateOf("") }
+    var deleteConfirmId by remember { mutableStateOf<String?>(null) }
     val tasks = data.customTasks.sortedWith(compareBy({ it.completed }, { -it.created }))
     var clockNow by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(tasks.any { it.timerStartedAt != null }) {
@@ -127,9 +128,18 @@ private fun TaskManagerContent(vm: AppViewModel, data: AppData) {
                         T(if (task.timerStartedAt == null) "▶" else "Ⅱ", 14.sp, FontWeight.Bold, S.c.accent)
                     }
                 }
-                Tile(onClick = { vm.deleteCustomTask(task.id) }) {
-                    T("×", 17.sp, FontWeight.Bold, S.c.ink2)
+                Tile(onClick = {
+                    if (deleteConfirmId == task.id) {
+                        vm.deleteCustomTask(task.id)
+                        deleteConfirmId = null
+                    } else deleteConfirmId = task.id
+                }) {
+                    T(if (deleteConfirmId == task.id) "Again" else "×", 12.sp, FontWeight.Bold,
+                        if (deleteConfirmId == task.id) S.c.accent else S.c.ink2)
                 }
+            }
+            if (deleteConfirmId == task.id) {
+                Muted("Tap Again to delete this task and its tracked time.", size = 10.5.sp)
             }
         }
         if (tasks.isEmpty()) {
