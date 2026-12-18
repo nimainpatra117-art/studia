@@ -350,7 +350,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Add or replace a manually logged session using the same analytics record as timer sessions. */
     fun saveManualSession(id: String?, subjectId: String, topicId: String?, start: Long, end: Long): Boolean {
-        if (data.subject(subjectId) == null || end <= start) return false
+        val now = System.currentTimeMillis()
+        if (data.subject(subjectId) == null || start <= 0L || end <= start || end > now) return false
         val existing = id?.let { wanted -> data.sessions.firstOrNull { it.id == wanted } }
         if (id != null && existing == null) return false
 
@@ -373,6 +374,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (segments.any { it.end <= it.start } ||
             segments.zipWithNext().any { (a, b) -> b.start < a.end }) return false
+        // Reject future or overlapping entries instead of allowing daily totals above 24 hours.
+        if (segments.any { it.start <= 0L || it.end > now }) return false
+        val otherSessions = data.sessions.filter { it.id != id }
+        fun activeSegments(session: Session): List<com.khawar.studia.data.StudyInterval> =
+            session.intervals.ifEmpty {
+                listOf(com.khawar.studia.data.StudyInterval(
+                    session.start, session.start + session.minutes * 60_000L
+                ))
+            }
+        if (segments.any { candidate ->
+                otherSessions.any { other ->
+                    activeSegments(other).any { existingSegment ->
+                        candidate.start < existingSegment.end && existingSegment.start < candidate.end
+                    }
+                }
+            }) return false
         val totalMillis = segments.sumOf { it.end - it.start }
         val duration = (totalMillis / 60_000L).toInt()
         if (duration <= 0 || duration > 24 * 60) return false
@@ -469,8 +486,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addCustomTask(title: String) {
         val clean = title.trim()
         if (clean.isEmpty()) return
+        val now = System.currentTimeMillis()
         store.update { d ->
-            d.copy(customTasks = d.customTasks + CustomTask(id = newId(), title = clean))
+            d.copy(customTasks = d.customTasks + CustomTask(id = newId(), title = clean, created = now))
         }
     }
 
