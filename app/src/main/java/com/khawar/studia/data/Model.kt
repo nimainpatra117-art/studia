@@ -42,6 +42,16 @@ data class Session(
     val intervals: List<StudyInterval> = emptyList(),
 )
 
+/** Trim active intervals to the whole-minute duration recorded by a session. */
+fun trimIntervalsToMinutes(intervals: List<StudyInterval>, minutes: Int): List<StudyInterval> {
+    var millisLeft = minutes.coerceAtLeast(0) * 60_000L
+    return intervals.mapNotNull { interval ->
+        val length = minOf((interval.end - interval.start).coerceAtLeast(0L), millisLeft)
+        millisLeft -= length
+        if (length > 0L) StudyInterval(interval.start, interval.start + length) else null
+    }
+}
+
 @Serializable
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
