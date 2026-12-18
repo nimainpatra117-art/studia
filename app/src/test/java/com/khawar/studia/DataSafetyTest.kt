@@ -106,11 +106,12 @@ class DataSafetyTest {
         assertTrue(DataFile.read(encode(real().copy(sessions = listOf(invalid)))) is DataFile.Result.Bad)
     }
 
-    @Test fun intervalDurationMismatchIsRejected() {
+    @Test fun legacyIntervalDurationMismatchDoesNotRejectEntireSave() {
         val start = at(today, 9)
-        val invalid = Session("mismatch", "s", null, start, 60,
+        // Older builds could store rounded minutes that differ from exact interval time.
+        val legacy = Session("mismatch", "s", null, start, 60,
             listOf(StudyInterval(start, start + 62 * 60_000L)))
-        assertTrue(DataFile.read(encode(real().copy(sessions = listOf(invalid)))) is DataFile.Result.Bad)
+        assertTrue(DataFile.read(encode(real().copy(sessions = listOf(legacy)))) is DataFile.Result.Ok)
     }
 
     @Test fun realDataAndOlderUntaggedFilesAreAccepted() {
