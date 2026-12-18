@@ -23,6 +23,7 @@ import com.khawar.studia.data.Store
 import com.khawar.studia.data.Subject
 import com.khawar.studia.data.Topic
 import com.khawar.studia.data.newId
+import com.khawar.studia.data.trimIntervalsToMinutes
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -326,12 +327,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Sessions store whole minutes. Trim interval milliseconds to the same total
         // so interval-based date/hour analytics cannot count the discarded seconds.
-        var millisLeft = minutes * 60_000L
-        val sessionIntervals = rawIntervals.mapNotNull { interval ->
-            val length = minOf((interval.end - interval.start).coerceAtLeast(0L), millisLeft)
-            millisLeft -= length
-            if (length > 0L) com.khawar.studia.data.StudyInterval(interval.start, interval.start + length) else null
-        }
+        val sessionIntervals = trimIntervalsToMinutes(rawIntervals, minutes)
         store.update { d ->
             var next = d.copy(run = null)
             if (id != null) {
