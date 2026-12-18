@@ -233,7 +233,25 @@ object SessionNotifier {
 
 class SessionAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == "com.khawar.studia.STUDY_MILESTONE") SessionNotifier.milestone(context)
-        else SessionNotifier.timeUp(context, intent.getStringExtra("what") ?: "your subject", intent.getIntExtra("minutes", 0), intent.getLongExtra("runStart", 0L))
+        // Alarm work includes file reads, widget updates and a short synthesized chime.
+        // Keep the receiver alive until that work completes instead of risking a cut-off.
+        val pending = goAsync()
+        val appContext = context.applicationContext
+        Thread({
+            try {
+                if (intent.action == "com.khawar.studia.STUDY_MILESTONE") {
+                    SessionNotifier.milestone(appContext)
+                } else {
+                    SessionNotifier.timeUp(
+                        appContext,
+                        intent.getStringExtra("what") ?: "your subject",
+                        intent.getIntExtra("minutes", 0),
+                        intent.getLongExtra("runStart", 0L),
+                    )
+                }
+            } finally {
+                pending.finish()
+            }
+        }, "Studia-session-alarm").start()
     }
 }
