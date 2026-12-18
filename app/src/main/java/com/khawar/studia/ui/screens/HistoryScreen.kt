@@ -259,7 +259,9 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             data = data, zone = vm.zone, initial = editing,
             onDismiss = { showEditor = false },
             onSave = { subject, topic, start, end ->
-                if (vm.saveManualSession(editing?.id, subject, topic, start, end)) showEditor = false
+                val saved = vm.saveManualSession(editing?.id, subject, topic, start, end)
+                if (saved) showEditor = false
+                saved
             },
         )
     }
