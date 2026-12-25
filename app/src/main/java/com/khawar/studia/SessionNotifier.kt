@@ -11,7 +11,6 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.media.AudioAttributes
 import android.provider.Settings
 import android.content.BroadcastReceiver
@@ -135,9 +134,9 @@ object SessionNotifier {
             else -> "Ends at " + DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(zone))
         }
         val base = when {
-            run.stopwatch -> SystemClock.elapsedRealtime() - elapsed
-            overtime -> SystemClock.elapsedRealtime() - (elapsed - planned)
-            else -> SystemClock.elapsedRealtime() + run.remainingMillis(now)
+            run.stopwatch -> now - elapsed
+            overtime -> now - (elapsed - planned)
+            else -> now + run.remainingMillis(now)
         }
         val builder = Notification.Builder(ctx, CHANNEL_RUNNING)
             .setSmallIcon(R.drawable.ic_stat_timer)
