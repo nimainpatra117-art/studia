@@ -196,7 +196,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val what = listOfNotNull(d.subject(r.subjectId)?.name, d.topic(r.topicId)?.second?.title).joinToString(" · ").ifEmpty { "your subject" }
         runCatching {
             SessionNotifier.start(getApplication(), r, what, zone)
-            getApplication<Application>().startService(Intent(getApplication(), SessionTaskService::class.java))
+            getApplication<Application>().startForegroundService(Intent(getApplication(), SessionTaskService::class.java))
         }
     }
 
