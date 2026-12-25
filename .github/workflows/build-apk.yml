@@ -11,6 +11,7 @@ on:
       - feature/interactive-analytics
       - feature/stopwatch-audio-feedback
       - fix/session-complete-widget-refresh
+      - feature/session-controls-overtime-sound
 
 permissions:
   contents: read
