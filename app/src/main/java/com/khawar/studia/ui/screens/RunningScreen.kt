@@ -70,10 +70,6 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
         while (true) {
             now = System.currentTimeMillis()
             val currentRun = vm.store.value.run ?: break
-            if (!currentRun.stopwatch && currentRun.pausedAt == null && now >= currentRun.endsAt) {
-                vm.finishRun(timeUp = true)
-                break
-            }
             delay(1000 - now % 1000)
         }
     }
@@ -84,12 +80,14 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
     val total = (run.minutes + run.extra) * 60_000L
     val left = run.remainingMillis(now)
     val elapsed = run.elapsedMillis(now)
+    val paused = run.pausedAt != null
+    val overtime = !run.stopwatch && !paused && elapsed >= total
+    val displayTime = if (overtime) elapsed - total else if (run.stopwatch) elapsed else left
     val done = if (run.stopwatch) 0 else ((1 - left.toFloat() / total) * 30).toInt().coerceIn(0, 30)
     val subject = data.subject(run.subjectId)
     val topic = data.topic(run.topicId)?.second
     val ends = if (run.stopwatch) "" else DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(vm.zone))
     val used = run.extra / 5
-    val paused = run.pausedAt != null
 
     CompositionLocalProvider(LocalContentColor provides c.lockInk) {
       BoxWithConstraints(
@@ -112,8 +110,8 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
             }
             LockTile(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    PixelText(countdown(if (run.stopwatch) elapsed else left), 100.dp, soft = c.lockInk2)
-                    Lbl(if (paused) "Paused · time frozen" else if (run.stopwatch) "Elapsed time" else "Remaining", color = c.lockInk2)
+                    PixelText(if (overtime) "+${countdown(displayTime)}" else countdown(if (run.stopwatch) elapsed else left), 100.dp, soft = c.lockInk2)
+                    Lbl(if (paused) "Paused · time frozen" else if (run.stopwatch) "Elapsed time" else if (overtime) "Overtime · still recording" else "Remaining", color = c.lockInk2)
                     if (!run.stopwatch) Blocks(30, done, empty = c.lockDim, doneColor = c.lockInk)
                 }
             }
