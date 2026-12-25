@@ -19,13 +19,11 @@ import com.khawar.studia.data.Sample
 import com.khawar.studia.data.Session
 import com.khawar.studia.data.Settings
 import com.khawar.studia.data.Status
-import com.khawar.studia.data.Store
 import com.khawar.studia.data.Subject
 import com.khawar.studia.data.Topic
 import com.khawar.studia.data.newId
 import com.khawar.studia.data.trimIntervalsToMinutes
 import com.khawar.studia.data.manualSessionOverlaps
-import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.launch
