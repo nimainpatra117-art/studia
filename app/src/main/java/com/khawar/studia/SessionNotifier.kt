@@ -11,12 +11,20 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.media.AudioAttributes
+import android.provider.Settings
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import com.khawar.studia.data.RunState
+import com.khawar.studia.data.AppData
+import com.khawar.studia.data.Session
+import com.khawar.studia.data.StudyInterval
+import com.khawar.studia.data.newId
+import com.khawar.studia.data.trimIntervalsToMinutes
 import com.khawar.studia.widgets.WidgetRenderer
 import com.khawar.studia.data.DataFile
 import java.io.File
@@ -33,7 +41,14 @@ import java.util.Locale
  */
 object SessionNotifier {
     private const val CHANNEL_RUNNING = "session_running"
-    private const val CHANNEL_DONE = "session_done"
+    private const val CHANNEL_DONE = "session_done_sound_v2"
+    private const val CHANNEL_DONE_SILENT = "session_done_silent_v2"
+    private const val ACTION_PAUSE = "com.khawar.studia.SESSION_PAUSE"
+    private const val ACTION_RESUME = "com.khawar.studia.SESSION_RESUME"
+    private const val ACTION_END = "com.khawar.studia.SESSION_END"
+    private const val ACTION_EXPIRE = "com.khawar.studia.SESSION_EXPIRE"
+    private const val EXPIRE_REQUEST = 24
+    private const val PAUSE_LIMIT = 24 * 60 * 60 * 1000L
     private const val ID_RUNNING = 1
     private const val ID_DONE = 2
     private const val ACTION_MILESTONE = "com.khawar.studia.STUDY_MILESTONE"
@@ -48,12 +63,27 @@ object SessionNotifier {
     private fun channels(ctx: Context): NotificationManager {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_RUNNING, "Session in progress", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_DONE, "Session finished", NotificationManager.IMPORTANCE_HIGH))
+        val soundEnabled = soundEnabled(ctx)
+        val soundChannel = NotificationChannel(CHANNEL_DONE, "Session alerts", NotificationManager.IMPORTANCE_HIGH)
+        soundChannel.setSound(Settings.System.DEFAULT_NOTIFICATION_URI,
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        nm.createNotificationChannel(soundChannel)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_DONE_SILENT, "Session alerts (silent)", NotificationManager.IMPORTANCE_HIGH))
         return nm
     }
 
     private fun openApp(ctx: Context) = PendingIntent.getActivity(
         ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun actionIntent(ctx: Context, action: String, runStart: Long) = PendingIntent.getBroadcast(
+        ctx, action.hashCode(), Intent(ctx, SessionActionReceiver::class.java).setAction(action).putExtra("runStart", runStart),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun expiryIntent(ctx: Context, runStart: Long) = PendingIntent.getBroadcast(
+        ctx, EXPIRE_REQUEST, Intent(ctx, SessionActionReceiver::class.java).setAction(ACTION_EXPIRE).putExtra("runStart", runStart),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -63,35 +93,60 @@ object SessionNotifier {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** Keep a quiet ongoing timer visible and schedule the next hourly sound milestone. */
+    /** Keep an actionable session notification visible, including after the planned timer expires. */
     fun start(ctx: Context, run: RunState, what: String, zone: ZoneId) {
         val nm = channels(ctx)
+        val now = System.currentTimeMillis()
+        val elapsed = run.elapsedMillis(now)
+        val planned = (run.minutes + run.extra) * 60_000L
+        val overtime = !run.stopwatch && elapsed >= planned
         if (canPost(ctx)) {
-            val ends = if (run.stopwatch) "Stopwatch running" else "Ends at " + DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(zone))
-            val n = Notification.Builder(ctx, CHANNEL_RUNNING)
+            val text = when {
+                run.pausedAt != null -> "Paused · resume when ready"
+                run.stopwatch -> "Stopwatch running"
+                overtime -> "Planned time elapsed · still recording"
+                else -> "Ends at " + DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(zone))
+            }
+            val base = when {
+                run.pausedAt != null -> 0L
+                run.stopwatch || overtime -> SystemClock.elapsedRealtime() - elapsed + if (overtime) planned else 0L
+                else -> SystemClock.elapsedRealtime() + run.remainingMillis(now)
+            }
+            val builder = Notification.Builder(ctx, CHANNEL_RUNNING)
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle("Studying $what")
-                .setContentText(ends)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(!run.stopwatch)
-                .setWhen(if (run.stopwatch) run.start else run.endsAt)
-                .setShowWhen(true)
+                .setContentText(text)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_STOPWATCH)
                 .setContentIntent(openApp(ctx))
-                .build()
-            nm.notify(ID_RUNNING, n)
+            if (run.pausedAt == null) {
+                builder.setUsesChronometer(true)
+                    .setChronometerCountDown(!run.stopwatch && !overtime)
+                    .setWhen(base).setShowWhen(true)
+            }
+            val action = if (run.pausedAt == null) ACTION_PAUSE else ACTION_RESUME
+            builder.addAction(R.drawable.ic_stat_timer, if (run.pausedAt == null) "Pause" else "Resume", actionIntent(ctx, action, run.start))
+                .addAction(R.drawable.ic_stat_timer, "End", actionIntent(ctx, ACTION_END, run.start))
+            nm.notify(ID_RUNNING, builder.build())
         }
         val am = ctx.getSystemService(AlarmManager::class.java)
-        if (!run.stopwatch) {
+        if (!run.stopwatch && !overtime && run.pausedAt == null) {
             val pi = alarmIntent(ctx, what, run.minutes + run.extra, run.start)
             if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, run.endsAt, pi)
             else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, run.endsAt, pi)
+        } else am.cancel(alarmIntent(ctx))
+        if (run.pausedAt != null) {
+            am.cancel(milestoneIntent(ctx))
+        am.cancel(expiryIntent(ctx, currentRun(ctx)?.start ?: 0L))
+            val expiry = expiryIntent(ctx, run.start)
+            val at = run.pausedAt + PAUSE_LIMIT
+            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, expiry)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, expiry)
         } else {
-            am.cancel(alarmIntent(ctx))
+            am.cancel(expiryIntent(ctx, run.start))
+            scheduleMilestone(ctx, run)
         }
-        scheduleMilestone(ctx, run)
     }
 
     private fun milestoneIntent(ctx: Context) = PendingIntent.getBroadcast(
@@ -207,27 +262,23 @@ object SessionNotifier {
     fun timeUp(ctx: Context, what: String, minutes: Int, runStart: Long) {
         val run = currentRun(ctx)
         if (run == null || run.start != runStart || run.pausedAt != null || run.stopwatch) return
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.cancel(ID_RUNNING)
-        ctx.getSystemService(AlarmManager::class.java).cancel(milestoneIntent(ctx))
-
-        // Keep widgets accurate even when the app was closed when the alarm fired.
+        val nm = channels(ctx)
+        // The planned timer has elapsed, but the study session deliberately remains active.
+        start(ctx, run, what, ZoneId.systemDefault())
         WidgetRenderer.refreshAll(ctx)
-
-        if (!appVisible) {
-            if (canPost(ctx)) {
-                val done = Notification.Builder(ctx, CHANNEL_DONE)
-                    .setSmallIcon(R.drawable.ic_stat_timer)
-                    .setContentTitle("Session complete")
-                    .setContentText("Your $minutes-minute session for $what has finished.")
-                    .setCategory(Notification.CATEGORY_STATUS)
-                    .setAutoCancel(true)
-                    .setContentIntent(openApp(ctx))
-                    .build()
-                nm.notify(ID_DONE, done)
-            }
-            playCompletionSound(ctx, runStart)
+        if (canPost(ctx)) {
+            val channel = if (soundEnabled(ctx)) CHANNEL_DONE else CHANNEL_DONE_SILENT
+            val alert = Notification.Builder(ctx, channel)
+                .setSmallIcon(R.drawable.ic_stat_timer)
+                .setContentTitle("Planned time elapsed")
+                .setContentText("Your $minutes-minute timer for $what has elapsed. Studia is still recording.")
+                .setCategory(Notification.CATEGORY_STATUS)
+                .setAutoCancel(true)
+                .setContentIntent(openApp(ctx))
+                .build()
+            nm.notify(ID_DONE, alert)
         }
+        if (!appVisible) playCompletionSound(ctx, runStart)
     }
 }
 
