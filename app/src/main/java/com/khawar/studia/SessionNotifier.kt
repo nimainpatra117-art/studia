@@ -296,7 +296,6 @@ object SessionNotifier {
                 .build()
             nm.notify(ID_DONE, alert)
         }
-        if (!appVisible) playCompletionSound(ctx, runStart)
     }
 }
 
