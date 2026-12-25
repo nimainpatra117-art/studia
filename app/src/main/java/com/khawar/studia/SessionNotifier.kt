@@ -138,7 +138,7 @@ object SessionNotifier {
         } else am.cancel(alarmIntent(ctx))
         if (run.pausedAt != null) {
             am.cancel(milestoneIntent(ctx))
-        am.cancel(expiryIntent(ctx, currentRun(ctx)?.start ?: 0L))
+        am.cancel(expiryIntent(ctx, 0L))
             val expiry = expiryIntent(ctx, run.start)
             val at = run.pausedAt + PAUSE_LIMIT
             if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, expiry)
@@ -228,17 +228,24 @@ object SessionNotifier {
                 }
             }
 
-            @Suppress("DEPRECATION")
-            val track = AudioTrack(
-                AudioManager.STREAM_NOTIFICATION,
-                sampleRate,
-                AudioFormat.CHANNEL_OUT_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                samples.size * 2,
-                AudioTrack.MODE_STATIC,
-            )
+            val attributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val format = AudioFormat.Builder()
+                .setSampleRate(sampleRate)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .build()
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(attributes)
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(samples.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
             if (track.state == AudioTrack.STATE_INITIALIZED) {
-                track.write(samples, 0, samples.size)
+                track.setVolume(0.9f)
+                track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
                 track.play()
                 Handler(Looper.getMainLooper()).postDelayed(
                     { runCatching { track.stop(); track.release() } },
