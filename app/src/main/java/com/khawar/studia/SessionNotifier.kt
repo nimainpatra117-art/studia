@@ -394,25 +394,43 @@ class SessionTaskService : android.app.Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val app = applicationContext
-        Thread({
-            runCatching {
-                val file = File(app.filesDir, "studia.json")
-                val data = if (file.exists()) (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data else null
-                val run = data?.run ?: return@runCatching
-                val now = System.currentTimeMillis()
-                val elapsed = run.elapsedMillis(now)
-                val minutes = (elapsed / 60_000L).coerceAtMost(DataFile.MAX_SESSION_MINUTES.toLong()).toInt()
-                val intervals = if (run.pausedAt != null) run.intervals else
-                    run.intervals + StudyInterval(run.activeStart, now.coerceAtLeast(run.activeStart))
-                val session = if (minutes > 0 && data.subject(run.subjectId) != null)
-                    Session(newId(), run.subjectId, run.topicId, run.start, minutes, trimIntervalsToMinutes(intervals, minutes))
-                else null
-                val next = data.copy(run = null, sessions = if (session == null) data.sessions else data.sessions + session, savedAt = now)
-                file.writeText(DataFile.json.encodeToString(AppData.serializer(), next))
-                SessionNotifier.stop(app)
-                WidgetRenderer.refreshAll(app, next)
-            }
-        }, "Studia-task-removed").start()
+        // The save is small and must complete before Android reclaims this service.
+        runCatching {
+            val file = File(app.filesDir, "studia.json")
+            val data = if (file.exists()) (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data else null
+            val run = data?.run ?: return@runCatching
+            val now = System.currentTimeMillis()
+            val elapsed = run.elapsedMillis(now)
+            val minutes = (elapsed / 60_000L).coerceAtMost(DataFile.MAX_SESSION_MINUTES.toLong()).toInt()
+            val intervals = if (run.pausedAt != null) run.intervals else
+                run.intervals + StudyInterval(run.activeStart, now.coerceAtLeast(run.activeStart))
+            val session = if (minutes > 0 && data.subject(run.subjectId) != null)
+                Session(newId(), run.subjectId, run.topicId, run.start, minutes, trimIntervalsToMinutes(intervals, minutes))
+            else null
+            val next = data.copy(run = null, sessions = if (session == null) data.sessions else data.sessions + session, savedAt = now)
+            file.writeText(DataFile.json.encodeToString(AppData.serializer(), next))
+            SessionNotifier.stop(app)
+            WidgetRenderer.refreshAll(app, next)
+        }
         super.onTaskRemoved(rootIntent)
+    }
+}
+
+
+class SessionBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val app = context.applicationContext
+        val run = SessionNotifier.runFromDisk(app) ?: return
+        if (run.pausedAt != null && System.currentTimeMillis() - run.pausedAt >= 24L * 60L * 60L * 1000L) {
+            app.sendBroadcast(Intent(app, SessionActionReceiver::class.java)
+                .setAction(SessionNotifier.ACTION_EXPIRE).putExtra("runStart", run.start))
+        } else {
+            val file = File(app.filesDir, "studia.json")
+            val data = if (file.exists()) (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data else null
+            val subject = data?.subject(run.subjectId)?.name ?: "your subject"
+            val topic = data?.topic(run.topicId)?.second?.title
+            SessionNotifier.start(app, run, listOfNotNull(subject, topic).joinToString(" · "), ZoneId.systemDefault())
+        }
     }
 }
