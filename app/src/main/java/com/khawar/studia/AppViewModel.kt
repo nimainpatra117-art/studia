@@ -138,8 +138,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun refreshRunNotification() {
         prefs.edit().putBoolean("soundEnabled", store.value.settings.sound).apply()
         val run = store.value.run
-        if (run == null) runCatching { SessionNotifier.stop(getApplication()) }
-        else notifyRun(run)
+        if (run == null) {
+            runCatching { SessionNotifier.stop(getApplication()) }
+            getApplication<Application>().stopService(Intent(getApplication(), SessionTaskService::class.java))
+        } else notifyRun(run)
     }
 
     // ---------- damaged data and backups ----------
@@ -196,7 +198,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val d = store.value
         val what = listOfNotNull(d.subject(r.subjectId)?.name, d.topic(r.topicId)?.second?.title).joinToString(" · ").ifEmpty { "your subject" }
-        runCatching { SessionNotifier.start(getApplication(), r, what, zone) }
+        runCatching {
+            SessionNotifier.start(getApplication(), r, what, zone)
+            getApplication<Application>().startService(Intent(getApplication(), SessionTaskService::class.java))
+        }
     }
 
     /** Called when the app comes to the front: pick up changes made on another phone. */
@@ -334,6 +339,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         runCatching {
             SessionNotifier.stop(getApplication())
+            getApplication<Application>().stopService(Intent(getApplication(), SessionTaskService::class.java))
             if (id != null) SessionNotifier.playCompletionSound(getApplication(), r.start, data.settings.sound)
         }
         if (id == null) { message = "Under a minute, so nothing was logged"; sheet = null; return }
