@@ -192,10 +192,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         set(v) { prefs.edit().putBoolean("askedNotifications", v).apply() }
 
     private fun notifyRun(r: RunState) {
-        if (r.pausedAt != null) {
-            runCatching { SessionNotifier.stop(getApplication()) }
-            return
-        }
         val d = store.value
         val what = listOfNotNull(d.subject(r.subjectId)?.name, d.topic(r.topicId)?.second?.title).joinToString(" · ").ifEmpty { "your subject" }
         runCatching {
