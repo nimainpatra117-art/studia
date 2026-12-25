@@ -43,6 +43,7 @@ object SessionNotifier {
     private const val CHANNEL_RUNNING = "session_running"
     private const val CHANNEL_DONE = "session_done_sound_v2"
     private const val CHANNEL_DONE_SILENT = "session_done_silent_v2"
+    const val ACTION_START = "com.khawar.studia.SESSION_START"
     const val ACTION_PAUSE = "com.khawar.studia.SESSION_PAUSE"
     const val ACTION_RESUME = "com.khawar.studia.SESSION_RESUME"
     const val ACTION_END = "com.khawar.studia.SESSION_END"
@@ -170,6 +171,7 @@ object SessionNotifier {
         val am = ctx.getSystemService(AlarmManager::class.java)
         am.cancel(alarmIntent(ctx))
         am.cancel(milestoneIntent(ctx))
+        am.cancel(expiryIntent(ctx, 0L))
     }
 
     /** Soft, synthesized two-note chime on the notification stream. */
@@ -326,9 +328,21 @@ class SessionActionReceiver : BroadcastReceiver() {
             try {
                 val file = File(app.filesDir, "studia.json")
                 val data = if (file.exists()) (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data else null
+                val now = System.currentTimeMillis()
+                if (intent.action == SessionNotifier.ACTION_START) {
+                    if (data == null || data.run != null) return@Thread
+                    val subject = data.subject(data.focusSubjectId) ?: data.subjects.firstOrNull() ?: return@Thread
+                    val topic = subject.topics.firstOrNull { it.id == data.focusTopicId && it.status != com.khawar.studia.data.Status.DONE }
+                    val started = RunState(now, data.focusLength, 0, subject.id, topic?.id)
+                    val next = data.copy(run = started, savedAt = now)
+                    save(file, next)
+                    SessionNotifier.start(app, started, listOfNotNull(subject.name, topic?.title).joinToString(" · "), java.time.ZoneId.systemDefault())
+                    app.startService(Intent(app, SessionTaskService::class.java))
+                    WidgetRenderer.refreshAll(app, next)
+                    return@Thread
+                }
                 val run = data?.run ?: return@Thread
                 if (intent.getLongExtra("runStart", run.start) != run.start) return@Thread
-                val now = System.currentTimeMillis()
                 when (intent.action) {
                     SessionNotifier.ACTION_PAUSE -> {
                         if (run.pausedAt == null) {
