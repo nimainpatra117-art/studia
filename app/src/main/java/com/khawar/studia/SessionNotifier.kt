@@ -343,7 +343,9 @@ class SessionActionReceiver : BroadcastReceiver() {
                     val next = data.copy(run = started, savedAt = now)
                     save(file, next)
                     SessionNotifier.start(app, started, listOfNotNull(subject.name, topic?.title).joinToString(" · "), java.time.ZoneId.systemDefault())
-                    app.startForegroundService(Intent(app, SessionTaskService::class.java))
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        app.startForegroundService(Intent(app, SessionTaskService::class.java))
+                    }
                     WidgetRenderer.refreshAll(app, next)
                     return@Thread
                 }
@@ -394,10 +396,11 @@ class SessionActionReceiver : BroadcastReceiver() {
                 val subject = updated.subject(active.subjectId)?.name ?: "your subject"
                 val topic = updated.topic(active.topicId)?.second?.title
                 SessionNotifier.start(app, active, listOfNotNull(subject, topic).joinToString(" · "), java.time.ZoneId.systemDefault())
-                app.startForegroundService(Intent(app, SessionTaskService::class.java))
+                // Start the service once with the session. Re-starting it from a
+                // background notification receiver can be rejected by Android.
                 WidgetRenderer.refreshAll(app, updated)
-            } catch (_: Throwable) {
-                // A failed action leaves the persisted session untouched for recovery.
+            } catch (error: Throwable) {
+                android.util.Log.e("StudiaSessionAction", "Could not process notification action " + intent.action, error)
             } finally {
                 pending.finish()
             }
