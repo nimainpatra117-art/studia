@@ -12,6 +12,7 @@ import android.graphics.Color
 import com.khawar.studia.data.ThemeMode
 import android.widget.RemoteViews
 import com.khawar.studia.MainActivity
+import com.khawar.studia.SessionNotifier
 import com.khawar.studia.R
 import com.khawar.studia.data.AppData
 import com.khawar.studia.data.DataFile
