@@ -297,7 +297,7 @@ object SessionNotifier {
         val nm = channels(ctx)
         // The planned timer has elapsed, but the study session deliberately remains active.
         start(ctx, run, what, ZoneId.systemDefault())
-        WidgetRenderer.refreshAll(ctx)
+        WidgetRenderer.refreshAll(ctx, StudiaStore.get(ctx.applicationContext as android.app.Application).value)
         if (canPost(ctx)) {
             val channel = if (soundEnabled(ctx)) CHANNEL_DONE else CHANNEL_DONE_SILENT
             val alert = Notification.Builder(ctx, channel)
