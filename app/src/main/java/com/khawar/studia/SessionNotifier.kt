@@ -192,6 +192,8 @@ object SessionNotifier {
         if (!file.exists()) null else (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data?.run
     }.getOrNull()
 
+    fun runFromDisk(ctx: Context): RunState? = currentRun(ctx)
+
     private fun playChime(ctx: Context, completion: Boolean) {
         val audio = ctx.getSystemService(AudioManager::class.java)
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
