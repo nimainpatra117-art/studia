@@ -308,16 +308,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * End the session. When the time ran out ([timeUp]) the full length is logged;
      * when finished early, only whole minutes actually studied, and nothing under a minute.
      */
-    fun finishRun(timeUp: Boolean = false) {
+    fun finishRun() {
         val r = data.run ?: return
         val planned = r.minutes + r.extra
         val actualMillis = r.elapsedMillis(System.currentTimeMillis())
         // The planned timer is only a target. Keep recording overtime until the user ends it.
-        val minutes = if (timeUp) planned else
-            (actualMillis / 60_000L).coerceAtMost(DataFile.MAX_SESSION_MINUTES.toLong()).toInt()
+        val minutes = (actualMillis / 60_000L).coerceAtMost(DataFile.MAX_SESSION_MINUTES.toLong()).toInt()
         val id = if (minutes > 0 && data.subject(r.subjectId) != null) newId() else null
         val rawIntervals = if (r.pausedAt != null) r.intervals else {
-            val end = if (timeUp && !r.stopwatch) r.start + planned * 60_000L + r.pausedMillis else System.currentTimeMillis()
+            val end = System.currentTimeMillis()
             r.intervals + com.khawar.studia.data.StudyInterval(r.activeStart, end.coerceAtLeast(r.activeStart))
         }
         // Sessions store whole minutes. Trim interval milliseconds to the same total
@@ -337,7 +336,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (id != null) SessionNotifier.playCompletionSound(getApplication(), r.start, data.settings.sound)
         }
         if (id == null) { message = "Under a minute, so nothing was logged"; sheet = null; return }
-        sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp && !r.stopwatch, stopwatch = r.stopwatch)
+        sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !r.stopwatch && actualMillis < planned, stopwatch = r.stopwatch)
     }
 
     /** Add or replace a manually logged session using the same analytics record as timer sessions. */
