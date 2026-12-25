@@ -81,7 +81,7 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
     val left = run.remainingMillis(now)
     val elapsed = run.elapsedMillis(now)
     val paused = run.pausedAt != null
-    val overtime = !run.stopwatch && !paused && elapsed >= total
+    val overtime = !run.stopwatch && elapsed >= total
     val displayTime = if (overtime) elapsed - total else if (run.stopwatch) elapsed else left
     val done = if (run.stopwatch) 0 else ((1 - left.toFloat() / total) * 30).toInt().coerceIn(0, 30)
     val subject = data.subject(run.subjectId)
