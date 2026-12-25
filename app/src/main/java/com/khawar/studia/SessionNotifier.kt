@@ -43,10 +43,10 @@ object SessionNotifier {
     private const val CHANNEL_RUNNING = "session_running"
     private const val CHANNEL_DONE = "session_done_sound_v2"
     private const val CHANNEL_DONE_SILENT = "session_done_silent_v2"
-    private const val ACTION_PAUSE = "com.khawar.studia.SESSION_PAUSE"
-    private const val ACTION_RESUME = "com.khawar.studia.SESSION_RESUME"
-    private const val ACTION_END = "com.khawar.studia.SESSION_END"
-    private const val ACTION_EXPIRE = "com.khawar.studia.SESSION_EXPIRE"
+    const val ACTION_PAUSE = "com.khawar.studia.SESSION_PAUSE"
+    const val ACTION_RESUME = "com.khawar.studia.SESSION_RESUME"
+    const val ACTION_END = "com.khawar.studia.SESSION_END"
+    const val ACTION_EXPIRE = "com.khawar.studia.SESSION_EXPIRE"
     private const val EXPIRE_REQUEST = 24
     private const val PAUSE_LIMIT = 24 * 60 * 60 * 1000L
     private const val ID_RUNNING = 1
@@ -304,5 +304,108 @@ class SessionAlarmReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }, "Studia-session-alarm").start()
+    }
+}
+
+
+/** Handles notification and widget controls without launching the Compose activity. */
+class SessionActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        val app = context.applicationContext
+        Thread({
+            try {
+                val file = File(app.filesDir, "studia.json")
+                val data = if (file.exists()) (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data else null
+                val run = data?.run ?: return@Thread
+                if (intent.getLongExtra("runStart", run.start) != run.start) return@Thread
+                val now = System.currentTimeMillis()
+                when (intent.action) {
+                    SessionNotifier.ACTION_PAUSE -> {
+                        if (run.pausedAt == null) {
+                            val intervals = if (now > run.activeStart) run.intervals + StudyInterval(run.activeStart, now) else run.intervals
+                            save(file, data.copy(run = run.copy(pausedAt = now, intervals = intervals), savedAt = now))
+                        }
+                    }
+                    SessionNotifier.ACTION_RESUME -> {
+                        val pausedAt = run.pausedAt ?: return@Thread
+                        save(file, data.copy(run = run.copy(
+                            pausedAt = null,
+                            pausedMillis = run.pausedMillis + (now - pausedAt).coerceAtLeast(0L),
+                            activeStart = now,
+                        ), savedAt = now))
+                    }
+                    SessionNotifier.ACTION_END, SessionNotifier.ACTION_EXPIRE -> {
+                        if (intent.action == SessionNotifier.ACTION_EXPIRE &&
+                            (run.pausedAt == null || now - run.pausedAt < 24L * 60L * 60L * 1000L)
+                        ) return@Thread
+                        val activeMillis = run.elapsedMillis(now)
+                        val minutes = (activeMillis / 60_000L).coerceAtMost(DataFile.MAX_SESSION_MINUTES.toLong()).toInt()
+                        val intervals = if (run.pausedAt != null) run.intervals else
+                            run.intervals + StudyInterval(run.activeStart, now.coerceAtLeast(run.activeStart))
+                        val session = if (minutes > 0 && data.subject(run.subjectId) != null) {
+                            Session(newId(), run.subjectId, run.topicId, run.start, minutes, trimIntervalsToMinutes(intervals, minutes))
+                        } else null
+                        val next = data.copy(
+                            run = null,
+                            sessions = if (session == null) data.sessions else data.sessions + session,
+                            savedAt = now,
+                        )
+                        save(file, next)
+                        SessionNotifier.stop(app)
+                        if (session != null) SessionNotifier.playCompletionSound(app, run.start)
+                        WidgetRenderer.refreshAll(app, next)
+                        return@Thread
+                    }
+                    else -> return@Thread
+                }
+                val updated = (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data ?: return@Thread
+                val active = updated.run ?: return@Thread
+                val subject = updated.subject(active.subjectId)?.name ?: "your subject"
+                val topic = updated.topic(active.topicId)?.second?.title
+                SessionNotifier.start(app, active, listOfNotNull(subject, topic).joinToString(" · "), java.time.ZoneId.systemDefault())
+                WidgetRenderer.refreshAll(app, updated)
+            } catch (_: Throwable) {
+                // A failed action leaves the persisted session untouched for recovery.
+            } finally {
+                pending.finish()
+            }
+        }, "Studia-session-action").start()
+    }
+
+    private fun save(file: File, data: AppData) {
+        file.writeText(DataFile.json.encodeToString(AppData.serializer(), data))
+    }
+}
+
+/** Best-effort task-removal hook. Android may still kill or force-stop apps without callbacks. */
+class SessionTaskService : android.app.Service() {
+    override fun onBind(intent: Intent?) = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
+        android.app.Service.START_STICKY
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val app = applicationContext
+        Thread({
+            runCatching {
+                val file = File(app.filesDir, "studia.json")
+                val data = if (file.exists()) (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data else null
+                val run = data?.run ?: return@runCatching
+                val now = System.currentTimeMillis()
+                val elapsed = run.elapsedMillis(now)
+                val minutes = (elapsed / 60_000L).coerceAtMost(DataFile.MAX_SESSION_MINUTES.toLong()).toInt()
+                val intervals = if (run.pausedAt != null) run.intervals else
+                    run.intervals + StudyInterval(run.activeStart, now.coerceAtLeast(run.activeStart))
+                val session = if (minutes > 0 && data.subject(run.subjectId) != null)
+                    Session(newId(), run.subjectId, run.topicId, run.start, minutes, trimIntervalsToMinutes(intervals, minutes))
+                else null
+                val next = data.copy(run = null, sessions = if (session == null) data.sessions else data.sessions + session, savedAt = now)
+                file.writeText(DataFile.json.encodeToString(AppData.serializer(), next))
+                SessionNotifier.stop(app)
+                WidgetRenderer.refreshAll(app, next)
+            }
+        }, "Studia-task-removed").start()
+        super.onTaskRemoved(rootIntent)
     }
 }
