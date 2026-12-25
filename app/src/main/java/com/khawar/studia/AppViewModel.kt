@@ -272,12 +272,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Freeze elapsed time and cancel alarms while the session is paused. */
     fun pauseRun() {
         val now = System.currentTimeMillis()
-        // The countdown can reach zero between UI frames. Never turn an expired run into a paused one.
         val current = data.run ?: return
-        if (!current.stopwatch && current.pausedAt == null && current.remainingMillis(now) <= 0L) {
-            finishRun(timeUp = true)
-            return
-        }
         store.update { d ->
             val r = d.run ?: return@update d
             if (r.pausedAt != null) d else d.copy(run = r.copy(
