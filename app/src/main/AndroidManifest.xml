@@ -25,6 +25,12 @@
             </intent-filter>
         </activity>
         <receiver android:name=".SessionAlarmReceiver" android:exported="false" />
+        <receiver android:name=".SessionActionReceiver" android:exported="false" />
+        <service android:name=".SessionTaskService" android:exported="false" />
+        <receiver android:name=".widgets.LiveSessionWidgetProvider" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/live_session_widget_info" />
+        </receiver>
         <receiver android:name=".widgets.DailyWidgetProvider" android:exported="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/daily_widget_info" />
