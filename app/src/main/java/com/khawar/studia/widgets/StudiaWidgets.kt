@@ -61,6 +61,7 @@ object WidgetRenderer {
             val ids = manager.getAppWidgetIds(ComponentName(context, klass))
             if (ids.isNotEmpty()) update(context, manager, ids, kind, data)
         }
+        LiveSessionWidgetRenderer.refresh(context, data)
     }
 
     fun update(context: Context, manager: AppWidgetManager, ids: IntArray, kind: WidgetKind) {
@@ -208,5 +209,70 @@ object WidgetRenderer {
     private fun formatDuration(millis: Long): String {
         val seconds = millis / 1000L
         return String.format("%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60)
+    }
+}
+
+
+class LiveSessionWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        LiveSessionWidgetRenderer.refresh(context)
+    }
+    override fun onEnabled(context: Context) {
+        LiveSessionWidgetRenderer.refresh(context)
+    }
+}
+
+object LiveSessionWidgetRenderer {
+    fun refresh(context: Context) {
+        val file = File(context.filesDir, "studia.json")
+        val data = if (file.exists()) runCatching {
+            (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data
+        }.getOrNull() else null
+        refresh(context, data ?: AppData())
+    }
+
+    fun refresh(context: Context, data: AppData) {
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = manager.getAppWidgetIds(ComponentName(context, LiveSessionWidgetProvider::class.java))
+        if (ids.isEmpty()) return
+        val views = RemoteViews(context.packageName, R.layout.widget_live_session)
+        val run = data.run
+        val subject = run?.let { data.subject(it.subjectId)?.name } ?: "Ready to focus"
+        val topic = run?.let { data.topic(it.topicId)?.second?.title }
+        views.setTextViewText(R.id.live_subject, subject)
+        views.setTextViewText(R.id.live_topic, topic ?: if (run == null) "Start a study session" else "Any topic")
+        if (run == null) {
+            views.setTextViewText(R.id.live_clock, "—:—")
+            views.setTextViewText(R.id.live_toggle, "START")
+            views.setViewVisibility(R.id.live_end, View.GONE)
+            val open = PendingIntent.getActivity(context, 701, Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            views.setOnClickPendingIntent(R.id.live_toggle, open)
+        } else {
+            val now = System.currentTimeMillis()
+            val elapsed = run.elapsedMillis(now)
+            val total = (run.minutes + run.extra) * 60_000L
+            val overtime = !run.stopwatch && elapsed >= total
+            val base = when {
+                run.pausedAt != null -> SystemClock.elapsedRealtime()
+                run.stopwatch || overtime -> SystemClock.elapsedRealtime() - elapsed + if (overtime) total else 0L
+                else -> SystemClock.elapsedRealtime() + run.remainingMillis(now)
+            }
+            views.setChronometer(R.id.live_clock, base, if (overtime) "+%s" else "%s", run.pausedAt == null)
+            views.setChronometerCountDown(R.id.live_clock, !run.stopwatch && !overtime)
+            views.setTextViewText(R.id.live_toggle, if (run.pausedAt == null) "PAUSE" else "RESUME")
+            views.setViewVisibility(R.id.live_end, View.VISIBLE)
+            val action = if (run.pausedAt == null) SessionNotifier.ACTION_PAUSE else SessionNotifier.ACTION_RESUME
+            val toggle = PendingIntent.getBroadcast(context, 702,
+                Intent(context, com.khawar.studia.SessionActionReceiver::class.java).setAction(action).putExtra("runStart", run.start),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val end = PendingIntent.getBroadcast(context, 703,
+                Intent(context, com.khawar.studia.SessionActionReceiver::class.java).setAction(SessionNotifier.ACTION_END).putExtra("runStart", run.start),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            views.setOnClickPendingIntent(R.id.live_toggle, toggle)
+            views.setOnClickPendingIntent(R.id.live_end, end)
+        }
+        ids.forEach { manager.updateAppWidget(it, views) }
     }
 }
