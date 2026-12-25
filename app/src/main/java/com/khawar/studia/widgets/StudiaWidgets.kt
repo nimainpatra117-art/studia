@@ -246,10 +246,11 @@ object LiveSessionWidgetRenderer {
             views.setTextViewText(R.id.live_clock, "—:—")
             views.setTextViewText(R.id.live_toggle, "START")
             views.setViewVisibility(R.id.live_end, View.GONE)
-            val open = PendingIntent.getActivity(context, 701, Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            val start = PendingIntent.getBroadcast(context, 701,
+                Intent(context, com.khawar.studia.SessionActionReceiver::class.java)
+                    .setAction(SessionNotifier.ACTION_START),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            views.setOnClickPendingIntent(R.id.live_toggle, open)
+            views.setOnClickPendingIntent(R.id.live_toggle, start)
         } else {
             val now = System.currentTimeMillis()
             val elapsed = run.elapsedMillis(now)
