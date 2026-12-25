@@ -343,7 +343,7 @@ class SessionActionReceiver : BroadcastReceiver() {
                     val next = data.copy(run = started, savedAt = now)
                     save(file, next)
                     SessionNotifier.start(app, started, listOfNotNull(subject.name, topic?.title).joinToString(" · "), java.time.ZoneId.systemDefault())
-                    app.startService(Intent(app, SessionTaskService::class.java))
+                    app.startForegroundService(Intent(app, SessionTaskService::class.java))
                     WidgetRenderer.refreshAll(app, next)
                     return@Thread
                 }
