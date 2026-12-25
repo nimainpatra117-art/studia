@@ -64,12 +64,14 @@ object SessionNotifier {
     private fun channels(ctx: Context): NotificationManager {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_RUNNING, "Session in progress", NotificationManager.IMPORTANCE_LOW))
-        val soundEnabled = soundEnabled(ctx)
         val soundChannel = NotificationChannel(CHANNEL_DONE, "Session alerts", NotificationManager.IMPORTANCE_HIGH)
         soundChannel.setSound(Settings.System.DEFAULT_NOTIFICATION_URI,
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
         nm.createNotificationChannel(soundChannel)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_DONE_SILENT, "Session alerts (silent)", NotificationManager.IMPORTANCE_HIGH))
+        val silentChannel = NotificationChannel(CHANNEL_DONE_SILENT, "Session alerts (silent)", NotificationManager.IMPORTANCE_HIGH)
+        silentChannel.setSound(null, null)
+        silentChannel.enableVibration(false)
+        nm.createNotificationChannel(silentChannel)
         return nm
     }
 
@@ -382,6 +384,7 @@ class SessionActionReceiver : BroadcastReceiver() {
                         )
                         save(file, next)
                         SessionNotifier.stop(app)
+                        app.stopService(Intent(app, SessionTaskService::class.java))
                         if (session != null) SessionNotifier.playCompletionSound(app, run.start)
                         WidgetRenderer.refreshAll(app, next)
                         return@Thread
@@ -393,6 +396,7 @@ class SessionActionReceiver : BroadcastReceiver() {
                 val subject = updated.subject(active.subjectId)?.name ?: "your subject"
                 val topic = updated.topic(active.topicId)?.second?.title
                 SessionNotifier.start(app, active, listOfNotNull(subject, topic).joinToString(" · "), java.time.ZoneId.systemDefault())
+                app.startForegroundService(Intent(app, SessionTaskService::class.java))
                 WidgetRenderer.refreshAll(app, updated)
             } catch (_: Throwable) {
                 // A failed action leaves the persisted session untouched for recovery.
