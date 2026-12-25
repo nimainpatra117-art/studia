@@ -459,15 +459,15 @@ class SessionBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val app = context.applicationContext
-        val run = SessionNotifier.runFromDisk(app) ?: return
+        val store = StudiaStore.get(app as android.app.Application)
+        val run = store.value.run ?: return
         if (run.pausedAt != null && System.currentTimeMillis() - run.pausedAt >= 24L * 60L * 60L * 1000L) {
             app.sendBroadcast(Intent(app, SessionActionReceiver::class.java)
                 .setAction(SessionNotifier.ACTION_EXPIRE).putExtra("runStart", run.start))
         } else {
-            val file = File(app.filesDir, "studia.json")
-            val data = if (file.exists()) (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data else null
-            val subject = data?.subject(run.subjectId)?.name ?: "your subject"
-            val topic = data?.topic(run.topicId)?.second?.title
+            val data = store.value
+            val subject = data.subject(run.subjectId)?.name ?: "your subject"
+            val topic = data.topic(run.topicId)?.second?.title
             SessionNotifier.start(app, run, listOfNotNull(subject, topic).joinToString(" · "), ZoneId.systemDefault())
         }
     }
