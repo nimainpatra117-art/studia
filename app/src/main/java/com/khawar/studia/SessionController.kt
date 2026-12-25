@@ -85,6 +85,7 @@ object SessionController {
     ): FinishedRun? = synchronized(lock) {
         var result: FinishedRun? = null
         store.update { data ->
+            result = null
             val run = data.run ?: return@update data
             if (expectedStart != null && run.start != expectedStart) return@update data
             if (requirePausedExpiry &&
