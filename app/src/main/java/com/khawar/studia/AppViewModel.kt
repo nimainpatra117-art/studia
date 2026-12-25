@@ -196,7 +196,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val what = listOfNotNull(d.subject(r.subjectId)?.name, d.topic(r.topicId)?.second?.title).joinToString(" · ").ifEmpty { "your subject" }
         runCatching {
             SessionNotifier.start(getApplication(), r, what, zone)
-            getApplication<Application>().startForegroundService(Intent(getApplication(), SessionTaskService::class.java))
+            // SPECIAL_USE foreground services are an Android 14+ facility.
+            // Older Android releases can reject this manifest type at startup.
+            if (Build.VERSION.SDK_INT >= 34) {
+                getApplication<Application>().startForegroundService(Intent(getApplication(), SessionTaskService::class.java))
+            }
         }
     }
 
