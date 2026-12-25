@@ -411,8 +411,24 @@ class SessionActionReceiver : BroadcastReceiver() {
 class SessionTaskService : android.app.Service() {
     override fun onBind(intent: Intent?) = null
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
-        android.app.Service.START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val run = SessionNotifier.runFromDisk(this)
+        if (run == null) {
+            stopSelf(startId)
+            return android.app.Service.START_NOT_STICKY
+        }
+        val file = File(filesDir, "studia.json")
+        val data = if (file.exists()) (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data else null
+        val what = listOfNotNull(data?.subject(run.subjectId)?.name, data?.topic(run.topicId)?.second?.title)
+            .joinToString(" · ").ifEmpty { "your subject" }
+        val notification = SessionNotifier.buildRunningNotification(this, run, what, ZoneId.systemDefault())
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(1, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(1, notification)
+        }
+        return android.app.Service.START_STICKY
+    }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val app = applicationContext
@@ -434,7 +450,13 @@ class SessionTaskService : android.app.Service() {
             SessionNotifier.stop(app)
             WidgetRenderer.refreshAll(app, next)
         }
+        stopSelf()
         super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
     }
 }
 
