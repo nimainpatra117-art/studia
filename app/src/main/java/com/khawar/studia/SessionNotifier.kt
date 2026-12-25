@@ -19,14 +19,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import com.khawar.studia.data.RunState
-import com.khawar.studia.data.AppData
-import com.khawar.studia.data.Session
-import com.khawar.studia.data.StudyInterval
-import com.khawar.studia.data.newId
-import com.khawar.studia.data.trimIntervalsToMinutes
 import com.khawar.studia.widgets.WidgetRenderer
-import com.khawar.studia.data.DataFile
-import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
