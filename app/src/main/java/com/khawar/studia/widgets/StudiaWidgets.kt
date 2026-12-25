@@ -257,8 +257,8 @@ object LiveSessionWidgetRenderer {
             val total = (run.minutes + run.extra) * 60_000L
             val overtime = !run.stopwatch && elapsed >= total
             val base = when {
-                run.pausedAt != null -> SystemClock.elapsedRealtime()
-                run.stopwatch || overtime -> SystemClock.elapsedRealtime() - elapsed + if (overtime) total else 0L
+                run.stopwatch -> SystemClock.elapsedRealtime() - elapsed
+                overtime -> SystemClock.elapsedRealtime() - (elapsed - total)
                 else -> SystemClock.elapsedRealtime() + run.remainingMillis(now)
             }
             views.setChronometer(R.id.live_clock, base, if (overtime) "+%s" else "%s", run.pausedAt == null)
