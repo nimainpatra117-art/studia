@@ -101,36 +101,7 @@ object SessionNotifier {
         val elapsed = run.elapsedMillis(now)
         val planned = (run.minutes + run.extra) * 60_000L
         val overtime = !run.stopwatch && elapsed >= planned
-        if (canPost(ctx)) {
-            val text = when {
-                run.pausedAt != null -> "Paused · resume when ready"
-                run.stopwatch -> "Stopwatch running"
-                overtime -> "Planned time elapsed · still recording"
-                else -> "Ends at " + DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(zone))
-            }
-            val base = when {
-                run.pausedAt != null -> 0L
-                run.stopwatch || overtime -> SystemClock.elapsedRealtime() - elapsed + if (overtime) planned else 0L
-                else -> SystemClock.elapsedRealtime() + run.remainingMillis(now)
-            }
-            val builder = Notification.Builder(ctx, CHANNEL_RUNNING)
-                .setSmallIcon(R.drawable.ic_stat_timer)
-                .setContentTitle("Studying $what")
-                .setContentText(text)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .setCategory(Notification.CATEGORY_STOPWATCH)
-                .setContentIntent(openApp(ctx))
-            if (run.pausedAt == null) {
-                builder.setUsesChronometer(true)
-                    .setChronometerCountDown(!run.stopwatch && !overtime)
-                    .setWhen(base).setShowWhen(true)
-            }
-            val action = if (run.pausedAt == null) ACTION_PAUSE else ACTION_RESUME
-            builder.addAction(R.drawable.ic_stat_timer, if (run.pausedAt == null) "Pause" else "Resume", actionIntent(ctx, action, run.start))
-                .addAction(R.drawable.ic_stat_timer, "End", actionIntent(ctx, ACTION_END, run.start))
-            nm.notify(ID_RUNNING, builder.build())
-        }
+        if (canPost(ctx)) nm.notify(ID_RUNNING, buildRunningNotification(ctx, run, what, zone))
         val am = ctx.getSystemService(AlarmManager::class.java)
         if (!run.stopwatch && !overtime && run.pausedAt == null) {
             val pi = alarmIntent(ctx, what, run.minutes + run.extra, run.start)
@@ -148,6 +119,41 @@ object SessionNotifier {
             am.cancel(expiryIntent(ctx, run.start))
             scheduleMilestone(ctx, run)
         }
+    }
+
+    fun buildRunningNotification(ctx: Context, run: RunState, what: String, zone: ZoneId): Notification {
+        val now = System.currentTimeMillis()
+        val elapsed = run.elapsedMillis(now)
+        val planned = (run.minutes + run.extra) * 60_000L
+        val overtime = !run.stopwatch && elapsed >= planned
+        val text = when {
+            run.pausedAt != null -> "Paused · resume when ready"
+            run.stopwatch -> "Stopwatch running"
+            overtime -> "Planned time elapsed · still recording"
+            else -> "Ends at " + DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(zone))
+        }
+        val base = when {
+            run.stopwatch -> SystemClock.elapsedRealtime() - elapsed
+            overtime -> SystemClock.elapsedRealtime() - (elapsed - planned)
+            else -> SystemClock.elapsedRealtime() + run.remainingMillis(now)
+        }
+        val builder = Notification.Builder(ctx, CHANNEL_RUNNING)
+            .setSmallIcon(R.drawable.ic_stat_timer)
+            .setContentTitle("Studying $what")
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_STOPWATCH)
+            .setContentIntent(openApp(ctx))
+        if (run.pausedAt == null) {
+            builder.setUsesChronometer(true)
+                .setChronometerCountDown(!run.stopwatch && !overtime)
+                .setWhen(base).setShowWhen(true)
+        }
+        val action = if (run.pausedAt == null) ACTION_PAUSE else ACTION_RESUME
+        builder.addAction(R.drawable.ic_stat_timer, if (run.pausedAt == null) "Pause" else "Resume", actionIntent(ctx, action, run.start))
+            .addAction(R.drawable.ic_stat_timer, "End", actionIntent(ctx, ACTION_END, run.start))
+        return builder.build()
     }
 
     private fun milestoneIntent(ctx: Context) = PendingIntent.getBroadcast(
