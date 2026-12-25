@@ -316,11 +316,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val r = data.run ?: return
         val planned = r.minutes + r.extra
         val actualMillis = r.elapsedMillis(System.currentTimeMillis())
-        val minutes = when {
-            r.stopwatch -> (actualMillis / 60_000L).coerceAtMost(DataFile.MAX_SESSION_MINUTES.toLong()).toInt()
-            timeUp -> planned
-            else -> Calc.loggedMinutes(actualMillis, planned)
-        }
+        // The planned timer is only a target. Keep recording overtime until the user ends it.
+        val minutes = if (timeUp) planned else
+            (actualMillis / 60_000L).coerceAtMost(DataFile.MAX_SESSION_MINUTES.toLong()).toInt()
         val id = if (minutes > 0 && data.subject(r.subjectId) != null) newId() else null
         val rawIntervals = if (r.pausedAt != null) r.intervals else {
             val end = if (timeUp && !r.stopwatch) r.start + planned * 60_000L + r.pausedMillis else System.currentTimeMillis()
