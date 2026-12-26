@@ -261,6 +261,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         notifyRun(run)
+        SessionNotifier.playMilestoneSound(getApplication())
     }
 
     /** Start an open-ended session using the same subject, storage and analytics pipeline. */
@@ -271,6 +272,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         notifyRun(run)
+        SessionNotifier.playMilestoneSound(getApplication())
     }
 
     /** Freeze elapsed time and cancel alarms while the session is paused. */
