@@ -122,4 +122,19 @@ object SessionController {
         if (result != null) store.flush()
         result
     }
+    /** Discard is deliberately unavailable until two hours of recorded overtime. */
+    fun discard(store: Store, expectedStart: Long, now: Long = System.currentTimeMillis()): Boolean = synchronized(lock) {
+        var discarded = false
+        store.update { data ->
+            val run = data.run ?: return@update data
+            if (run.start != expectedStart || run.stopwatch || run.pausedAt != null) return@update data
+            val planned = (run.minutes + run.extra) * 60_000L
+            if (run.elapsedMillis(now) - planned < 2L * 60L * 60L * 1000L) return@update data
+            discarded = true
+            data.copy(run = null)
+        }
+        if (discarded) store.flush()
+        discarded
+    }
+
 }
