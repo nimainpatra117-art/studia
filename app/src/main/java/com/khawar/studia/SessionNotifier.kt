@@ -382,7 +382,7 @@ class SessionActionReceiver : BroadcastReceiver() {
                         SessionNotifier.stop(app)
                         app.stopService(Intent(app, SessionTaskService::class.java))
                         if (outcome.session != null) {
-                            SessionNotifier.playCompletionSound(app, outcome.run.start)
+                            SessionNotifier.playCompletionSound(app, outcome.run.start, store.value.settings.sound)
                         }
                     }
                     else -> return@Thread
