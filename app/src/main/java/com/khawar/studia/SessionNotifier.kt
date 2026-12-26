@@ -353,6 +353,7 @@ class SessionActionReceiver : BroadcastReceiver() {
                         ).joinToString(" · ").ifEmpty { "your subject" }
                         SessionNotifier.start(app, run, what, java.time.ZoneId.systemDefault())
                         app.startForegroundService(Intent(app, SessionTaskService::class.java))
+                        SessionNotifier.playMilestoneSound(app)
                     }
                     SessionNotifier.ACTION_PAUSE,
                     SessionNotifier.ACTION_RESUME -> {
