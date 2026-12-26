@@ -28,6 +28,7 @@ class SessionControllerTest {
     @Test fun pauseResumeAndFinishRecordOnlyActiveTime() {
         val store = store()
         val start = 1_000_000L
+        val initialCount = store.value.sessions.size
         val run = SessionController.startFromFocus(store, start)
         assertNotNull(run)
         assertNotNull(SessionController.pause(store, start, start + 60_000L))
@@ -35,41 +36,45 @@ class SessionControllerTest {
         val finished = SessionController.finish(store, start, start + 16 * 60_000L)
         assertNotNull(finished)
         assertEquals(6, finished!!.minutes)
-        assertEquals(1, store.value.sessions.size)
+        assertEquals(initialCount + 1, store.value.sessions.size)
         assertNull(store.value.run)
         assertNull(SessionController.finish(store, start, start + 17 * 60_000L))
-        assertEquals(1, store.value.sessions.size)
+        assertEquals(initialCount + 1, store.value.sessions.size)
     }
 
     @Test fun overtimeFinishRecordsActualElapsedMinutes() {
         val store = store()
         val start = 2_000_000L
+        val initialCount = store.value.sessions.size
         assertNotNull(SessionController.startFromFocus(store, start))
         val finished = SessionController.finish(store, start, start + 8 * 60_000L)
         assertNotNull(finished)
         assertEquals(8, finished!!.minutes)
-        assertEquals(8, store.value.sessions.single().minutes)
+        assertEquals(8, store.value.sessions.last().minutes)
+        assertEquals(initialCount + 1, store.value.sessions.size)
     }
 
     @Test fun pausedRunExpiresOnlyAfterTwentyFourHours() {
         val store = store()
         val start = 3_000_000L
+        val initialCount = store.value.sessions.size
         assertNotNull(SessionController.startFromFocus(store, start))
         assertNotNull(SessionController.pause(store, start, start + 60_000L))
         assertNull(SessionController.finish(store, start, start + 24L * 60L * 60L * 1000L + 60_000L - 1L, requirePausedExpiry = true))
         assertNotNull(SessionController.finish(store, start, start + 24L * 60L * 60L * 1000L + 60_000L, requirePausedExpiry = true))
         assertNull(store.value.run)
-        assertEquals(1, store.value.sessions.size)
+        assertEquals(initialCount + 1, store.value.sessions.size)
     }
 
     @Test fun discardRequiresTwoHoursOfOvertimeAndDoesNotLog() {
         val store = store()
         val start = 4_000_000L
+        val initialCount = store.value.sessions.size
         assertNotNull(SessionController.startFromFocus(store, start))
         val before = store.value.sessions.size
         assertFalse(SessionController.discard(store, start, start + 2L * 60L * 60L * 1000L + 5L * 60L * 1000L - 1L))
         assertTrue(SessionController.discard(store, start, start + 2L * 60L * 60L * 1000L + 5L * 60L * 1000L))
         assertNull(store.value.run)
-        assertEquals(before, store.value.sessions.size)
+        assertEquals(initialCount, store.value.sessions.size)
     }
 }
