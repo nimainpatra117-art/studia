@@ -104,7 +104,7 @@ object SessionNotifier {
         } else am.cancel(alarmIntent(ctx))
         if (run.pausedAt != null) {
             am.cancel(milestoneIntent(ctx))
-        am.cancel(expiryIntent(ctx, 0L))
+            am.cancel(expiryIntent(ctx, 0L))
             val expiry = expiryIntent(ctx, run.start)
             val at = run.pausedAt + PAUSE_LIMIT
             if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, expiry)
@@ -291,7 +291,9 @@ object SessionNotifier {
         // The planned timer has elapsed, but the study session deliberately remains active.
         start(ctx, run, what, ZoneId.systemDefault())
         WidgetRenderer.refreshAll(ctx, StudiaStore.get(ctx.applicationContext as android.app.Application).value)
-        if (canPost(ctx)) {
+        // RunningScreen itself shows the overtime state while Studia is visible.
+        // Avoid stacking a second alert on top of that in-app cue.
+        if (!appVisible && canPost(ctx)) {
             val channel = if (soundEnabled(ctx)) CHANNEL_DONE else CHANNEL_DONE_SILENT
             val alert = Notification.Builder(ctx, channel)
                 .setSmallIcon(R.drawable.ic_stat_timer)
