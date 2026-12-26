@@ -334,6 +334,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+
+    /** Discard an overlong session without creating a study record. */
+    fun discardRun() {
+        val current = data.run ?: return
+        if (!SessionController.discard(store, current.start)) return
+        runCatching {
+            SessionNotifier.stop(getApplication())
+            getApplication<Application>().stopService(Intent(getApplication(), SessionTaskService::class.java))
+        }
+        sheet = null
+        message = "Session discarded · nothing was logged"
+    }
+
     /** Add or replace a manually logged session using the same analytics record as timer sessions. */
     fun saveManualSession(id: String?, subjectId: String, topicId: String?, start: Long, end: Long): Boolean {
         val now = System.currentTimeMillis()
