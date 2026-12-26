@@ -255,47 +255,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startRun() {
-        val (s, t) = focusTarget(data)
-        if (s == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject; return }
-        store.update { it.copy(run = RunState(System.currentTimeMillis(), it.focusLength, 0, s.id, t?.id)) }
-        store.value.run?.let { notifyRun(it) }
+        val run = SessionController.startFromFocus(store)
+        if (run == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject; return }
+        notifyRun(run)
     }
 
     /** Start an open-ended session using the same subject, storage and analytics pipeline. */
     fun startStopwatch() {
-        val (s, t) = focusTarget(data)
-        if (s == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject; return }
-        store.update { it.copy(run = RunState(System.currentTimeMillis(), 0, 0, s.id, t?.id, stopwatch = true)) }
-        store.value.run?.let { notifyRun(it) }
+        val run = SessionController.startFromFocus(store, stopwatch = true)
+        if (run == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject; return }
+        notifyRun(run)
     }
 
     /** Freeze elapsed time and cancel alarms while the session is paused. */
     fun pauseRun() {
-        val now = System.currentTimeMillis()
         val current = data.run ?: return
-        store.update { d ->
-            val r = d.run ?: return@update d
-            if (r.pausedAt != null) d else d.copy(run = r.copy(
-                pausedAt = now,
-                intervals = r.intervals + com.khawar.studia.data.StudyInterval(r.activeStart, now.coerceAtLeast(r.activeStart)),
-            ))
-        }
-        store.value.run?.let { notifyRun(it) }
+        SessionController.pause(store, current.start)?.let { notifyRun(it) }
     }
 
     /** Resume the timer, excluding the entire paused interval from study time. */
     fun resumeRun() {
-        val now = System.currentTimeMillis()
-        store.update { d ->
-            val r = d.run ?: return@update d
-            val pausedAt = r.pausedAt ?: return@update d
-            d.copy(run = r.copy(
-                pausedAt = null,
-                pausedMillis = r.pausedMillis + (now - pausedAt).coerceAtLeast(0),
-                activeStart = now,
-            ))
-        }
-        store.value.run?.let { notifyRun(it) }
+        val current = data.run ?: return
+        SessionController.resume(store, current.start)?.let { notifyRun(it) }
     }
 
     fun extend() {
