@@ -56,8 +56,8 @@ class SessionControllerTest {
         val start = 3_000_000L
         assertNotNull(SessionController.startFromFocus(store, start))
         assertNotNull(SessionController.pause(store, start, start + 60_000L))
-        assertNull(SessionController.finish(store, start, start + 25L * 60L * 60L * 1000L - 1L, requirePausedExpiry = true))
-        assertNotNull(SessionController.finish(store, start, start + 25L * 60L * 60L * 1000L, requirePausedExpiry = true))
+        assertNull(SessionController.finish(store, start, start + 24L * 60L * 60L * 1000L + 60_000L - 1L, requirePausedExpiry = true))
+        assertNotNull(SessionController.finish(store, start, start + 24L * 60L * 60L * 1000L + 60_000L, requirePausedExpiry = true))
         assertNull(store.value.run)
         assertEquals(1, store.value.sessions.size)
     }
