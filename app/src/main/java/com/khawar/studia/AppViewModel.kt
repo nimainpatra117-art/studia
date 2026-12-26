@@ -256,7 +256,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startRun() {
         val run = SessionController.startFromFocus(store)
-        if (run == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject; return }
+        if (run == null) {
+            if (data.run == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject }
+            return
+        }
         notifyRun(run)
     }
 
