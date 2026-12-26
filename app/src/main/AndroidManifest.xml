@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Exact "time's up" alarm for study sessions (a timer). Without it Android may
          deliver the alarm many minutes late. USE_EXACT_ALARM is granted automatically. -->
@@ -25,6 +28,17 @@
             </intent-filter>
         </activity>
         <receiver android:name=".SessionAlarmReceiver" android:exported="false" />
+        <receiver android:name=".SessionActionReceiver" android:exported="false" />
+        <receiver android:name=".SessionBootReceiver" android:enabled="true" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+        </receiver>
+        <service android:name=".SessionTaskService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated study session timing and tracking." />
+        </service>
+        <receiver android:name=".widgets.LiveSessionWidgetProvider" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/live_session_widget_info" />
+        </receiver>
         <receiver android:name=".widgets.DailyWidgetProvider" android:exported="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/daily_widget_info" />

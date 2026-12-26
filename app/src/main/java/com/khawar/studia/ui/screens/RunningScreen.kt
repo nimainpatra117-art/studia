@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -31,6 +34,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,14 +70,11 @@ import java.util.Locale
 fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
     val c = S.c
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var confirmDiscard by remember(run.start) { mutableStateOf(false) }
     LaunchedEffect(run.start, run.pausedAt, run.extra) {
         while (true) {
             now = System.currentTimeMillis()
             val currentRun = vm.store.value.run ?: break
-            if (!currentRun.stopwatch && currentRun.pausedAt == null && now >= currentRun.endsAt) {
-                vm.finishRun(timeUp = true)
-                break
-            }
             delay(1000 - now % 1000)
         }
     }
@@ -84,12 +85,14 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
     val total = (run.minutes + run.extra) * 60_000L
     val left = run.remainingMillis(now)
     val elapsed = run.elapsedMillis(now)
+    val paused = run.pausedAt != null
+    val overtime = !run.stopwatch && elapsed >= total
+    val displayTime = if (overtime) elapsed - total else if (run.stopwatch) elapsed else left
     val done = if (run.stopwatch) 0 else ((1 - left.toFloat() / total) * 30).toInt().coerceIn(0, 30)
     val subject = data.subject(run.subjectId)
     val topic = data.topic(run.topicId)?.second
     val ends = if (run.stopwatch) "" else DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(vm.zone))
     val used = run.extra / 5
-    val paused = run.pausedAt != null
 
     CompositionLocalProvider(LocalContentColor provides c.lockInk) {
       BoxWithConstraints(
@@ -112,8 +115,8 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
             }
             LockTile(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    PixelText(countdown(if (run.stopwatch) elapsed else left), 100.dp, soft = c.lockInk2)
-                    Lbl(if (paused) "Paused · time frozen" else if (run.stopwatch) "Elapsed time" else "Remaining", color = c.lockInk2)
+                    PixelText(if (overtime) "+${countdown(displayTime)}" else countdown(if (run.stopwatch) elapsed else left), 100.dp, soft = c.lockInk2)
+                    Lbl(if (paused) "Paused · time frozen" else if (run.stopwatch) "Elapsed time" else if (overtime) "Overtime · still recording" else "Remaining", color = c.lockInk2)
                     if (!run.stopwatch) Blocks(30, done, empty = c.lockDim, doneColor = c.lockInk)
                 }
             }
@@ -164,6 +167,12 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
                 }
             }
             Spacer(Modifier.weight(1f))
+            if (overtime && !paused && elapsed - total >= 2L * 60L * 60L * 1000L) {
+                LockTile(Modifier.fillMaxWidth().press { confirmDiscard = true }) {
+                    T("DISCARD SESSION", 13.sp, FontWeight.ExtraBold, c.lockInk2)
+                    T("Available after 2 hours of overtime · this will not be logged", 11.sp, FontWeight.Medium, c.lockInk2)
+                }
+            }
             SlideToConfirm(
                 text = "Slide to finish",
                 icon = Ico.STOP,
@@ -172,6 +181,15 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
             ) { vm.finishRun() }
         }
       }
+    }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Discard this session?") },
+            text = { Text("The entire session will be removed and no study time will be recorded. This cannot be undone.") },
+            confirmButton = { TextButton(onClick = { confirmDiscard = false; vm.discardRun() }) { Text("Discard session") } },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep session") } },
+        )
     }
 }
 

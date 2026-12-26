@@ -11,6 +11,8 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
+import android.media.AudioAttributes
+import android.provider.Settings
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -18,8 +20,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.khawar.studia.data.RunState
 import com.khawar.studia.widgets.WidgetRenderer
-import com.khawar.studia.data.DataFile
-import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -33,7 +33,15 @@ import java.util.Locale
  */
 object SessionNotifier {
     private const val CHANNEL_RUNNING = "session_running"
-    private const val CHANNEL_DONE = "session_done"
+    private const val CHANNEL_DONE = "session_done_sound_v2"
+    private const val CHANNEL_DONE_SILENT = "session_done_silent_v2"
+    const val ACTION_START = "com.khawar.studia.SESSION_START"
+    const val ACTION_PAUSE = "com.khawar.studia.SESSION_PAUSE"
+    const val ACTION_RESUME = "com.khawar.studia.SESSION_RESUME"
+    const val ACTION_END = "com.khawar.studia.SESSION_END"
+    const val ACTION_EXPIRE = "com.khawar.studia.SESSION_EXPIRE"
+    private const val EXPIRE_REQUEST = 24
+    private const val PAUSE_LIMIT = 24 * 60 * 60 * 1000L
     private const val ID_RUNNING = 1
     private const val ID_DONE = 2
     private const val ACTION_MILESTONE = "com.khawar.studia.STUDY_MILESTONE"
@@ -48,12 +56,29 @@ object SessionNotifier {
     private fun channels(ctx: Context): NotificationManager {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_RUNNING, "Session in progress", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_DONE, "Session finished", NotificationManager.IMPORTANCE_HIGH))
+        val soundChannel = NotificationChannel(CHANNEL_DONE, "Session alerts", NotificationManager.IMPORTANCE_HIGH)
+        soundChannel.setSound(Settings.System.DEFAULT_NOTIFICATION_URI,
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        nm.createNotificationChannel(soundChannel)
+        val silentChannel = NotificationChannel(CHANNEL_DONE_SILENT, "Session alerts (silent)", NotificationManager.IMPORTANCE_HIGH)
+        silentChannel.setSound(null, null)
+        silentChannel.enableVibration(false)
+        nm.createNotificationChannel(silentChannel)
         return nm
     }
 
     private fun openApp(ctx: Context) = PendingIntent.getActivity(
         ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun actionIntent(ctx: Context, action: String, runStart: Long) = PendingIntent.getBroadcast(
+        ctx, action.hashCode(), Intent(ctx, SessionActionReceiver::class.java).setAction(action).putExtra("runStart", runStart),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun expiryIntent(ctx: Context, runStart: Long) = PendingIntent.getBroadcast(
+        ctx, EXPIRE_REQUEST, Intent(ctx, SessionActionReceiver::class.java).setAction(ACTION_EXPIRE).putExtra("runStart", runStart),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -63,35 +88,66 @@ object SessionNotifier {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** Keep a quiet ongoing timer visible and schedule the next hourly sound milestone. */
+    /** Keep an actionable session notification visible, including after the planned timer expires. */
     fun start(ctx: Context, run: RunState, what: String, zone: ZoneId) {
         val nm = channels(ctx)
-        if (canPost(ctx)) {
-            val ends = if (run.stopwatch) "Stopwatch running" else "Ends at " + DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(zone))
-            val n = Notification.Builder(ctx, CHANNEL_RUNNING)
-                .setSmallIcon(R.drawable.ic_stat_timer)
-                .setContentTitle("Studying $what")
-                .setContentText(ends)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(!run.stopwatch)
-                .setWhen(if (run.stopwatch) run.start else run.endsAt)
-                .setShowWhen(true)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .setCategory(Notification.CATEGORY_STOPWATCH)
-                .setContentIntent(openApp(ctx))
-                .build()
-            nm.notify(ID_RUNNING, n)
-        }
+        val now = System.currentTimeMillis()
+        val elapsed = run.elapsedMillis(now)
+        val planned = (run.minutes + run.extra) * 60_000L
+        val overtime = !run.stopwatch && elapsed >= planned
+        if (canPost(ctx)) nm.notify(ID_RUNNING, buildRunningNotification(ctx, run, what, zone))
         val am = ctx.getSystemService(AlarmManager::class.java)
-        if (!run.stopwatch) {
+        if (!run.stopwatch && !overtime && run.pausedAt == null) {
             val pi = alarmIntent(ctx, what, run.minutes + run.extra, run.start)
             if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, run.endsAt, pi)
             else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, run.endsAt, pi)
+        } else am.cancel(alarmIntent(ctx))
+        if (run.pausedAt != null) {
+            am.cancel(milestoneIntent(ctx))
+            am.cancel(expiryIntent(ctx, 0L))
+            val expiry = expiryIntent(ctx, run.start)
+            val at = run.pausedAt + PAUSE_LIMIT
+            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, expiry)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, expiry)
         } else {
-            am.cancel(alarmIntent(ctx))
+            am.cancel(expiryIntent(ctx, run.start))
+            scheduleMilestone(ctx, run)
         }
-        scheduleMilestone(ctx, run)
+    }
+
+    fun buildRunningNotification(ctx: Context, run: RunState, what: String, zone: ZoneId): Notification {
+        val now = System.currentTimeMillis()
+        val elapsed = run.elapsedMillis(now)
+        val planned = (run.minutes + run.extra) * 60_000L
+        val overtime = !run.stopwatch && elapsed >= planned
+        val text = when {
+            run.pausedAt != null -> "Paused · resume when ready"
+            run.stopwatch -> "Stopwatch running"
+            overtime -> "Planned time elapsed · still recording"
+            else -> "Ends at " + DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(Instant.ofEpochMilli(run.endsAt).atZone(zone))
+        }
+        val base = when {
+            run.stopwatch -> now - elapsed
+            overtime -> now - (elapsed - planned)
+            else -> now + run.remainingMillis(now)
+        }
+        val builder = Notification.Builder(ctx, CHANNEL_RUNNING)
+            .setSmallIcon(R.drawable.ic_stat_timer)
+            .setContentTitle("Studying $what")
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_STOPWATCH)
+            .setContentIntent(openApp(ctx))
+        if (run.pausedAt == null) {
+            builder.setUsesChronometer(true)
+                .setChronometerCountDown(!run.stopwatch && !overtime)
+                .setWhen(base).setShowWhen(true)
+        }
+        val action = if (run.pausedAt == null) ACTION_PAUSE else ACTION_RESUME
+        builder.addAction(R.drawable.ic_stat_timer, if (run.pausedAt == null) "Pause" else "Resume", actionIntent(ctx, action, run.start))
+            .addAction(R.drawable.ic_stat_timer, "End", actionIntent(ctx, ACTION_END, run.start))
+        return builder.build()
     }
 
     private fun milestoneIntent(ctx: Context) = PendingIntent.getBroadcast(
@@ -115,6 +171,7 @@ object SessionNotifier {
         val am = ctx.getSystemService(AlarmManager::class.java)
         am.cancel(alarmIntent(ctx))
         am.cancel(milestoneIntent(ctx))
+        am.cancel(expiryIntent(ctx, 0L))
     }
 
     /** Soft, synthesized two-note chime on the notification stream. */
@@ -133,9 +190,25 @@ object SessionNotifier {
         ctx.getSharedPreferences("storage", Context.MODE_PRIVATE).getBoolean("soundEnabled", false)
 
     private fun currentRun(ctx: Context): RunState? = runCatching {
-        val file = File(ctx.filesDir, "studia.json")
-        if (!file.exists()) null else (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data?.run
+        StudiaStore.get(ctx.applicationContext as android.app.Application).value.run
     }.getOrNull()
+
+    /** Compatibility name retained for alarm/boot callers; reads the shared Store, not disk. */
+    fun runFromDisk(ctx: Context): RunState? = currentRun(ctx)
+
+    /** A safe foreground notification posted before the service touches session state. */
+    fun buildServiceStartingNotification(ctx: Context): Notification {
+        channels(ctx)
+        return Notification.Builder(ctx, CHANNEL_RUNNING)
+            .setSmallIcon(R.drawable.ic_stat_timer)
+            .setContentTitle("Studia")
+            .setContentText("Starting study session…")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_STOPWATCH)
+            .setContentIntent(openApp(ctx))
+            .build()
+    }
 
     private fun playChime(ctx: Context, completion: Boolean) {
         val audio = ctx.getSystemService(AudioManager::class.java)
@@ -173,17 +246,24 @@ object SessionNotifier {
                 }
             }
 
-            @Suppress("DEPRECATION")
-            val track = AudioTrack(
-                AudioManager.STREAM_NOTIFICATION,
-                sampleRate,
-                AudioFormat.CHANNEL_OUT_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                samples.size * 2,
-                AudioTrack.MODE_STATIC,
-            )
+            val attributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val format = AudioFormat.Builder()
+                .setSampleRate(sampleRate)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .build()
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(attributes)
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(samples.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
             if (track.state == AudioTrack.STATE_INITIALIZED) {
-                track.write(samples, 0, samples.size)
+                track.setVolume(0.9f)
+                track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
                 track.play()
                 Handler(Looper.getMainLooper()).postDelayed(
                     { runCatching { track.stop(); track.release() } },
@@ -207,26 +287,23 @@ object SessionNotifier {
     fun timeUp(ctx: Context, what: String, minutes: Int, runStart: Long) {
         val run = currentRun(ctx)
         if (run == null || run.start != runStart || run.pausedAt != null || run.stopwatch) return
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.cancel(ID_RUNNING)
-        ctx.getSystemService(AlarmManager::class.java).cancel(milestoneIntent(ctx))
-
-        // Keep widgets accurate even when the app was closed when the alarm fired.
-        WidgetRenderer.refreshAll(ctx)
-
-        if (!appVisible) {
-            if (canPost(ctx)) {
-                val done = Notification.Builder(ctx, CHANNEL_DONE)
-                    .setSmallIcon(R.drawable.ic_stat_timer)
-                    .setContentTitle("Session complete")
-                    .setContentText("Your $minutes-minute session for $what has finished.")
-                    .setCategory(Notification.CATEGORY_STATUS)
-                    .setAutoCancel(true)
-                    .setContentIntent(openApp(ctx))
-                    .build()
-                nm.notify(ID_DONE, done)
-            }
-            playCompletionSound(ctx, runStart)
+        val nm = channels(ctx)
+        // The planned timer has elapsed, but the study session deliberately remains active.
+        start(ctx, run, what, ZoneId.systemDefault())
+        WidgetRenderer.refreshAll(ctx, StudiaStore.get(ctx.applicationContext as android.app.Application).value)
+        // RunningScreen itself shows the overtime state while Studia is visible.
+        // Avoid stacking a second alert on top of that in-app cue.
+        if (!appVisible && canPost(ctx)) {
+            val channel = if (soundEnabled(ctx)) CHANNEL_DONE else CHANNEL_DONE_SILENT
+            val alert = Notification.Builder(ctx, channel)
+                .setSmallIcon(R.drawable.ic_stat_timer)
+                .setContentTitle("Planned time elapsed")
+                .setContentText("Your $minutes-minute timer for $what has elapsed. Studia is still recording.")
+                .setCategory(Notification.CATEGORY_STATUS)
+                .setAutoCancel(true)
+                .setContentIntent(openApp(ctx))
+                .build()
+            nm.notify(ID_DONE, alert)
         }
     }
 }
@@ -253,5 +330,140 @@ class SessionAlarmReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }, "Studia-session-alarm").start()
+    }
+}
+
+
+/** Notification and widget actions always mutate the same in-memory Store as the UI. */
+class SessionActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        val app = context.applicationContext
+        Thread({
+            try {
+                val store = StudiaStore.get(app as android.app.Application)
+                val now = System.currentTimeMillis()
+                when (intent.action) {
+                    SessionNotifier.ACTION_START -> {
+                        val run = SessionController.startFromFocus(store, now) ?: return@Thread
+                        val data = store.value
+                        val what = listOfNotNull(
+                            data.subject(run.subjectId)?.name,
+                            data.topic(run.topicId)?.second?.title,
+                        ).joinToString(" · ").ifEmpty { "your subject" }
+                        SessionNotifier.start(app, run, what, java.time.ZoneId.systemDefault())
+                        app.startForegroundService(Intent(app, SessionTaskService::class.java))
+                    }
+                    SessionNotifier.ACTION_PAUSE,
+                    SessionNotifier.ACTION_RESUME -> {
+                        val runStart = intent.getLongExtra("runStart", 0L)
+                        if (runStart <= 0L) return@Thread
+                        val run = if (intent.action == SessionNotifier.ACTION_PAUSE)
+                            SessionController.pause(store, runStart, now)
+                        else SessionController.resume(store, runStart, now)
+                        run ?: return@Thread
+                        val data = store.value
+                        val what = listOfNotNull(
+                            data.subject(run.subjectId)?.name,
+                            data.topic(run.topicId)?.second?.title,
+                        ).joinToString(" · ").ifEmpty { "your subject" }
+                        SessionNotifier.start(app, run, what, java.time.ZoneId.systemDefault())
+                    }
+                    SessionNotifier.ACTION_END,
+                    SessionNotifier.ACTION_EXPIRE -> {
+                        val runStart = intent.getLongExtra("runStart", 0L)
+                        if (runStart <= 0L) return@Thread
+                        val outcome = SessionController.finish(
+                            store,
+                            runStart,
+                            now,
+                            requirePausedExpiry = intent.action == SessionNotifier.ACTION_EXPIRE,
+                        ) ?: return@Thread
+                        SessionNotifier.stop(app)
+                        app.stopService(Intent(app, SessionTaskService::class.java))
+                        if (outcome.session != null) {
+                            SessionNotifier.playCompletionSound(app, outcome.run.start, store.value.settings.sound)
+                        }
+                    }
+                    else -> return@Thread
+                }
+                WidgetRenderer.refreshAll(app, store.value)
+            } catch (error: Throwable) {
+                android.util.Log.e("StudiaSessionAction", "Could not process notification action " + intent.action, error)
+            } finally {
+                pending.finish()
+            }
+        }, "Studia-session-action").start()
+    }
+}
+
+/**
+ * Keeps the process alive while a session is active. Android requires a
+ * foreground notification immediately; never read the debounced save file
+ * before calling startForeground().
+ */
+class SessionTaskService : android.app.Service() {
+    override fun onBind(intent: Intent?) = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val initial = SessionNotifier.buildServiceStartingNotification(this)
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(1, initial, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(1, initial)
+        }
+
+        val store = StudiaStore.get(application as android.app.Application)
+        val run = store.value.run
+        if (run == null) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return android.app.Service.START_NOT_STICKY
+        }
+        val data = store.value
+        val what = listOfNotNull(data.subject(run.subjectId)?.name, data.topic(run.topicId)?.second?.title)
+            .joinToString(" · ").ifEmpty { "your subject" }
+        startForeground(1, SessionNotifier.buildRunningNotification(this, run, what, ZoneId.systemDefault()))
+        return android.app.Service.START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val app = applicationContext
+        runCatching {
+            val store = StudiaStore.get(app as android.app.Application)
+            val outcome = SessionController.finish(store, expectedStart = null)
+            if (outcome != null) {
+                SessionNotifier.stop(app)
+                WidgetRenderer.refreshAll(app, store.value)
+            }
+        }.onFailure {
+            android.util.Log.e("StudiaSessionService", "Could not save session on task removal", it)
+        }
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
+    }
+}
+
+
+class SessionBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val app = context.applicationContext
+        val store = StudiaStore.get(app as android.app.Application)
+        val run = store.value.run ?: return
+        if (run.pausedAt != null && System.currentTimeMillis() - run.pausedAt >= 24L * 60L * 60L * 1000L) {
+            app.sendBroadcast(Intent(app, SessionActionReceiver::class.java)
+                .setAction(SessionNotifier.ACTION_EXPIRE).putExtra("runStart", run.start))
+        } else {
+            val data = store.value
+            val subject = data.subject(run.subjectId)?.name ?: "your subject"
+            val topic = data.topic(run.topicId)?.second?.title
+            SessionNotifier.start(app, run, listOfNotNull(subject, topic).joinToString(" · "), ZoneId.systemDefault())
+        }
     }
 }

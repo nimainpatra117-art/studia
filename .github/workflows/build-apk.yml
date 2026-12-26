@@ -1,4 +1,5 @@
 name: Build Studia APK
+# Rebuild session-controller changes on the feature branch
 
 on:
   workflow_dispatch:
@@ -11,6 +12,7 @@ on:
       - feature/interactive-analytics
       - feature/stopwatch-audio-feedback
       - fix/session-complete-widget-refresh
+      - feature/session-controls-overtime-sound
 
 permissions:
   contents: read

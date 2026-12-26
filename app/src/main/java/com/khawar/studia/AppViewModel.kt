@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,13 +20,11 @@ import com.khawar.studia.data.Sample
 import com.khawar.studia.data.Session
 import com.khawar.studia.data.Settings
 import com.khawar.studia.data.Status
-import com.khawar.studia.data.Store
 import com.khawar.studia.data.Subject
 import com.khawar.studia.data.Topic
 import com.khawar.studia.data.newId
 import com.khawar.studia.data.trimIntervalsToMinutes
 import com.khawar.studia.data.manualSessionOverlaps
-import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.launch
@@ -55,9 +54,7 @@ enum class DurationKind(val title: String, val min: Int, val max: Int) {
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val zone: ZoneId get() = ZoneId.systemDefault()
-    val store = Store(File(app.filesDir, "studia.json"), viewModelScope) {
-        Sample.create(System.currentTimeMillis(), ZoneId.systemDefault())
-    }
+    val store = StudiaStore.get(app)
 
     // Screen state that doesn't need saving
     var tab by mutableStateOf(Tab.FOCUS)
@@ -138,8 +135,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun refreshRunNotification() {
         prefs.edit().putBoolean("soundEnabled", store.value.settings.sound).apply()
         val run = store.value.run
-        if (run == null) runCatching { SessionNotifier.stop(getApplication()) }
-        else notifyRun(run)
+        if (run == null) {
+            runCatching { SessionNotifier.stop(getApplication()) }
+            getApplication<Application>().stopService(Intent(getApplication(), SessionTaskService::class.java))
+        } else notifyRun(run)
     }
 
     // ---------- damaged data and backups ----------
@@ -190,13 +189,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         set(v) { prefs.edit().putBoolean("askedNotifications", v).apply() }
 
     private fun notifyRun(r: RunState) {
-        if (r.pausedAt != null) {
-            runCatching { SessionNotifier.stop(getApplication()) }
-            return
-        }
         val d = store.value
         val what = listOfNotNull(d.subject(r.subjectId)?.name, d.topic(r.topicId)?.second?.title).joinToString(" · ").ifEmpty { "your subject" }
-        runCatching { SessionNotifier.start(getApplication(), r, what, zone) }
+        runCatching {
+            SessionNotifier.start(getApplication(), r, what, zone)
+            // minSdk is 26: start the service on every supported Android version.
+            // It posts a foreground notification before reading the live Store.
+            getApplication<Application>().startForegroundService(Intent(getApplication(), SessionTaskService::class.java))
+        }
     }
 
     /** Called when the app comes to the front: pick up changes made on another phone. */
@@ -255,52 +255,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startRun() {
-        val (s, t) = focusTarget(data)
-        if (s == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject; return }
-        store.update { it.copy(run = RunState(System.currentTimeMillis(), it.focusLength, 0, s.id, t?.id)) }
-        store.value.run?.let { notifyRun(it) }
+        val run = SessionController.startFromFocus(store)
+        if (run == null) {
+            if (data.run == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject }
+            return
+        }
+        notifyRun(run)
     }
 
     /** Start an open-ended session using the same subject, storage and analytics pipeline. */
     fun startStopwatch() {
-        val (s, t) = focusTarget(data)
-        if (s == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject; return }
-        store.update { it.copy(run = RunState(System.currentTimeMillis(), 0, 0, s.id, t?.id, stopwatch = true)) }
-        store.value.run?.let { notifyRun(it) }
+        val run = SessionController.startFromFocus(store, stopwatch = true)
+        if (run == null) {
+            if (data.run == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject }
+            return
+        }
+        notifyRun(run)
     }
 
     /** Freeze elapsed time and cancel alarms while the session is paused. */
     fun pauseRun() {
-        val now = System.currentTimeMillis()
-        // The countdown can reach zero between UI frames. Never turn an expired run into a paused one.
         val current = data.run ?: return
-        if (!current.stopwatch && current.pausedAt == null && current.remainingMillis(now) <= 0L) {
-            finishRun(timeUp = true)
-            return
-        }
-        store.update { d ->
-            val r = d.run ?: return@update d
-            if (r.pausedAt != null) d else d.copy(run = r.copy(
-                pausedAt = now,
-                intervals = r.intervals + com.khawar.studia.data.StudyInterval(r.activeStart, now.coerceAtLeast(r.activeStart)),
-            ))
-        }
-        store.value.run?.let { notifyRun(it) }
+        SessionController.pause(store, current.start)?.let { notifyRun(it) }
     }
 
     /** Resume the timer, excluding the entire paused interval from study time. */
     fun resumeRun() {
-        val now = System.currentTimeMillis()
-        store.update { d ->
-            val r = d.run ?: return@update d
-            val pausedAt = r.pausedAt ?: return@update d
-            d.copy(run = r.copy(
-                pausedAt = null,
-                pausedMillis = r.pausedMillis + (now - pausedAt).coerceAtLeast(0),
-                activeStart = now,
-            ))
-        }
-        store.value.run?.let { notifyRun(it) }
+        val current = data.run ?: return
+        SessionController.resume(store, current.start)?.let { notifyRun(it) }
     }
 
     fun extend() {
@@ -312,37 +294,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * End the session. When the time ran out ([timeUp]) the full length is logged;
      * when finished early, only whole minutes actually studied, and nothing under a minute.
      */
-    fun finishRun(timeUp: Boolean = false) {
-        val r = data.run ?: return
-        val planned = r.minutes + r.extra
-        val actualMillis = r.elapsedMillis(System.currentTimeMillis())
-        val minutes = when {
-            r.stopwatch -> (actualMillis / 60_000L).coerceAtMost(DataFile.MAX_SESSION_MINUTES.toLong()).toInt()
-            timeUp -> planned
-            else -> Calc.loggedMinutes(actualMillis, planned)
-        }
-        val id = if (minutes > 0 && data.subject(r.subjectId) != null) newId() else null
-        val rawIntervals = if (r.pausedAt != null) r.intervals else {
-            val end = if (timeUp && !r.stopwatch) r.start + planned * 60_000L + r.pausedMillis else System.currentTimeMillis()
-            r.intervals + com.khawar.studia.data.StudyInterval(r.activeStart, end.coerceAtLeast(r.activeStart))
-        }
-        // Sessions store whole minutes. Trim interval milliseconds to the same total
-        // so interval-based date/hour analytics cannot count the discarded seconds.
-        val sessionIntervals = trimIntervalsToMinutes(rawIntervals, minutes)
-        store.update { d ->
-            var next = d.copy(run = null)
-            if (id != null) {
-                next = next.copy(sessions = next.sessions + Session(id, r.subjectId, r.topicId, r.start, minutes, sessionIntervals))
-                if (r.topicId != null) next = next.mapTopic(r.topicId) { if (it.status == Status.TODO) it.copy(status = Status.DOING) else it }
-            }
-            next
-        }
+    fun finishRun() {
+        val current = data.run ?: return
+        val outcome = SessionController.finish(store, current.start) ?: return
         runCatching {
             SessionNotifier.stop(getApplication())
-            if (id != null) SessionNotifier.playCompletionSound(getApplication(), r.start, data.settings.sound)
+            getApplication<Application>().stopService(Intent(getApplication(), SessionTaskService::class.java))
+            if (outcome.session != null) {
+                SessionNotifier.playCompletionSound(getApplication(), outcome.run.start, data.settings.sound)
+            }
         }
-        if (id == null) { message = "Under a minute, so nothing was logged"; sheet = null; return }
-        sheet = Sheet.Done(minutes, r.subjectId, r.topicId, id, early = !timeUp && !r.stopwatch, stopwatch = r.stopwatch)
+        val session = outcome.session
+        if (session == null) {
+            message = "Under a minute, so nothing was logged"
+            sheet = null
+            return
+        }
+        sheet = Sheet.Done(
+            outcome.minutes,
+            outcome.run.subjectId,
+            outcome.run.topicId,
+            session.id,
+            early = !outcome.run.stopwatch &&
+                outcome.actualMillis < (outcome.run.minutes + outcome.run.extra) * 60_000L,
+            stopwatch = outcome.run.stopwatch,
+        )
+    }
+
+
+    /** Discard an overlong session without creating a study record. */
+    fun discardRun() {
+        val current = data.run ?: return
+        if (!SessionController.discard(store, current.start)) return
+        runCatching {
+            SessionNotifier.stop(getApplication())
+            getApplication<Application>().stopService(Intent(getApplication(), SessionTaskService::class.java))
+        }
+        sheet = null
+        message = "Session discarded · nothing was logged"
     }
 
     /** Add or replace a manually logged session using the same analytics record as timer sessions. */
