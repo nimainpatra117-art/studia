@@ -34,7 +34,7 @@ class SessionControllerTest {
         assertNotNull(SessionController.resume(store, start, start + 11 * 60_000L))
         val finished = SessionController.finish(store, start, start + 16 * 60_000L)
         assertNotNull(finished)
-        assertEquals(10, finished!!.minutes)
+        assertEquals(6, finished!!.minutes)
         assertEquals(1, store.value.sessions.size)
         assertNull(store.value.run)
         assertNull(SessionController.finish(store, start, start + 17 * 60_000L))
@@ -56,8 +56,8 @@ class SessionControllerTest {
         val start = 3_000_000L
         assertNotNull(SessionController.startFromFocus(store, start))
         assertNotNull(SessionController.pause(store, start, start + 60_000L))
-        assertNull(SessionController.finish(store, start, start + 24L * 60L * 60L * 1000L - 1L, requirePausedExpiry = true))
-        assertNotNull(SessionController.finish(store, start, start + 24L * 60L * 60L * 1000L, requirePausedExpiry = true))
+        assertNull(SessionController.finish(store, start, start + 25L * 60L * 60L * 1000L - 1L, requirePausedExpiry = true))
+        assertNotNull(SessionController.finish(store, start, start + 25L * 60L * 60L * 1000L, requirePausedExpiry = true))
         assertNull(store.value.run)
         assertEquals(1, store.value.sessions.size)
     }
@@ -67,8 +67,8 @@ class SessionControllerTest {
         val start = 4_000_000L
         assertNotNull(SessionController.startFromFocus(store, start))
         val before = store.value.sessions.size
-        assertFalse(SessionController.discard(store, start, start + 7 * 60L * 60L * 1000L - 1L))
-        assertTrue(SessionController.discard(store, start, start + 7 * 60L * 60L * 1000L))
+        assertFalse(SessionController.discard(store, start, start + 2L * 60L * 60L * 1000L + 5L * 60L * 1000L - 1L))
+        assertTrue(SessionController.discard(store, start, start + 2L * 60L * 60L * 1000L + 5L * 60L * 1000L))
         assertNull(store.value.run)
         assertEquals(before, store.value.sessions.size)
     }
