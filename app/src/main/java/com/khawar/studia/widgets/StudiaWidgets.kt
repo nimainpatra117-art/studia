@@ -225,11 +225,9 @@ class LiveSessionWidgetProvider : AppWidgetProvider() {
 
 object LiveSessionWidgetRenderer {
     fun refresh(context: Context) {
-        val file = File(context.filesDir, "studia.json")
-        val data = if (file.exists()) runCatching {
-            (DataFile.read(file.readText()) as? DataFile.Result.Ok)?.data
-        }.getOrNull() else null
-        refresh(context, data ?: AppData())
+        val app = context.applicationContext as android.app.Application
+        // Read from the process-wide Store, not a potentially stale debounced JSON file.
+        refresh(context, com.khawar.studia.StudiaStore.get(app).value)
     }
 
     fun refresh(context: Context, data: AppData) {
