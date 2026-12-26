@@ -34,7 +34,7 @@ object SessionController {
             val topic = subject.topics.firstOrNull {
                 it.id == current.focusTopicId && it.status != Status.DONE
             }
-            val run = RunState(now, if (stopwatch) 0 else current.focusLength, 0, subject.id, topic?.id, stopwatch = stopwatch)
+            val run = RunState(now, if (stopwatch) 0 else current.focusLength, 0, subject.id, topic?.id, stopwatch = stopwatch, activeStart = now)
             store.update { data ->
                 if (data.run == null) data.copy(run = run) else data
             }
