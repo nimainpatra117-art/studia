@@ -266,7 +266,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Start an open-ended session using the same subject, storage and analytics pipeline. */
     fun startStopwatch() {
         val run = SessionController.startFromFocus(store, stopwatch = true)
-        if (run == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject; return }
+        if (run == null) {
+            if (data.run == null) { tab = Tab.SUBJECTS; sheet = Sheet.AddSubject }
+            return
+        }
         notifyRun(run)
     }
 
