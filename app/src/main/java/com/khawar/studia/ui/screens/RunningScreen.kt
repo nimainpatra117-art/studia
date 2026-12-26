@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -31,6 +34,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +70,7 @@ import java.util.Locale
 fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
     val c = S.c
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var confirmDiscard by remember(run.start) { mutableStateOf(false) }
     LaunchedEffect(run.start, run.pausedAt, run.extra) {
         while (true) {
             now = System.currentTimeMillis()
@@ -162,6 +167,12 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
                 }
             }
             Spacer(Modifier.weight(1f))
+            if (overtime && !paused && elapsed - total >= 2L * 60L * 60L * 1000L) {
+                LockTile(Modifier.fillMaxWidth().press { confirmDiscard = true }) {
+                    T("DISCARD SESSION", 13.sp, FontWeight.ExtraBold, c.lockInk2)
+                    T("Available after 2 hours of overtime · this will not be logged", 11.sp, FontWeight.Medium, c.lockInk2)
+                }
+            }
             SlideToConfirm(
                 text = "Slide to finish",
                 icon = Ico.STOP,
@@ -170,6 +181,15 @@ fun RunningScreen(vm: AppViewModel, data: AppData, run: RunState) {
             ) { vm.finishRun() }
         }
       }
+    }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Discard this session?") },
+            text = { Text("The entire session will be removed and no study time will be recorded. This cannot be undone.") },
+            confirmButton = { TextButton(onClick = { confirmDiscard = false; vm.discardRun() }) { Text("Discard session") } },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep session") } },
+        )
     }
 }
 
